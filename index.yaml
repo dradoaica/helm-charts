@@ -219,36 +219,6 @@ entries:
     urls:
     - https://github.com/dradoaica/helm-charts/releases/download/aspnetcore-ignite-server-2.18.0/aspnetcore-ignite-server-2.18.0.tgz
     version: 2.18.0
-  - apiVersion: v2
-    appVersion: 2.17.0
-    created: "2026-02-16T18:31:36.213553819Z"
-    description: Apache Ignite 2 embedded in an ASP.NET Core server with auto-discovery
-      clustering capabilities.
-    digest: 5ae95725ab78ba09af0585ae5c4e3952eeda28e395f3567d86851b1ff76a3a1d
-    home: https://github.com/dradoaica/AspNetCore.Ignite/
-    icon: https://ignite.apache.org/img/logo.svg
-    keywords:
-    - ignite
-    - csharp
-    - dotnet
-    - aspnetcore
-    - datagrid
-    - caching
-    - distributed
-    - key-value
-    - nosql
-    kubeVersion: '>= 1.26.0'
-    maintainers:
-    - email: dradoaica@gmail.com
-      name: dradoaica
-      url: https://dradoaica.blogspot.com/
-    name: aspnetcore-ignite-server
-    sources:
-    - https://github.com/dradoaica/AspNetCore.Ignite/
-    type: application
-    urls:
-    - https://github.com/dradoaica/helm-charts/releases/download/aspnetcore-ignite-server-2.17.0/aspnetcore-ignite-server-2.17.0.tgz
-    version: 2.17.0
   clamav-openshift:
   - apiVersion: v2
     appVersion: 1.5.5
