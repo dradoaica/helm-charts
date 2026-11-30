@@ -256,18 +256,26 @@ topologySpreadConstraints:
         app.kubernetes.io/instance: '{{ .Release.Name }}'
 
 networkPolicy:
-  # -- Create a NetworkPolicy
-  create: false
+  # -- Create a NetworkPolicy (on by default: Ignite 2 does not authenticate nodes, so without it or ssl.enabled any pod
+  # that reaches the discovery and communication ports can join the cluster)
+  create: true
   # -- Name for the NetworkPolicy (defaults to fullname when empty)
   name: ""
   # -- Allow ingress from the chart's test pods (helm test)
   allowTests: true
   # -- Allow ingress/egress traffic between the pods of this release (required for cluster communication)
   allowIntraCluster: true
-  # -- NetworkPolicy ingress rules (add rules for clients that need access to the cluster)
+  # -- NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client (sql), REST and TCP binary
+  # (jdbc) ports (and metrics with metrics.enabled) are open to all, while the discovery and communication ports admit
+  # the release's pods only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring
+  # namespaces; keep the REST port open to the kubelet, which probes it, and add a rule for the discovery and
+  # communication ports for thick clients (client nodes) outside the release
   ingress: [ ]
-  # -- NetworkPolicy egress rules (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server
-  # rules in it)
+  # -- Also restrict egress to the rules below (off by default, so that e.g. the data sources of extraBeans stay
+  # reachable)
+  restrictEgress: false
+  # -- NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and
+  # Kubernetes API server rules in it)
   egress:
     # Allow DNS resolution
     - to:
@@ -529,7 +537,9 @@ metrics:
 
 # -- Environment variables
 env:
-  # -- Extra JVM options, separated by spaces
+  # -- Extra JVM options, separated by spaces, after the chart's own (e.g., -XX:-HeapDumpOnOutOfMemoryError: a JVM that
+  # runs out of memory writes a heap dump, as large as the heap and possibly holding passwords, to /tmp/heapdump.hprof
+  # in an emptyDir of the pod)
   EXTRA_JVM_OPTS: ""
   # -- Extra Ignite optional libraries (OPTION_LIBS), separated by commas
   EXTRA_OPTION_LIBS: ""

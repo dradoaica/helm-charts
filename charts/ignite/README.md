@@ -1,6 +1,6 @@
 # ignite
 
-![Version: 2.19.4](https://img.shields.io/badge/Version-2.19.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.19.0](https://img.shields.io/badge/AppVersion-2.19.0-informational?style=flat-square)
+![Version: 2.19.5](https://img.shields.io/badge/Version-2.19.5-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.19.0](https://img.shields.io/badge/AppVersion-2.19.0-informational?style=flat-square)
 
 Apache Ignite is a distributed database for high-performance computing with in-memory speed.
 
@@ -23,6 +23,23 @@ Kubernetes: `>= 1.26.0`
 ## Images
 
 Until Apache Ignite 2.19.0 (`appVersion`) is released, set `image.tag` to `2.18.0`.
+
+## Upgrading from 2.19.4
+
+Upgrade with `--reset-then-reuse-values`, so that the new default applies (with `--reuse-values`, the 2.19.4 default
+`networkPolicy.create: false` stays):
+
+```shell
+helm upgrade <release> <chart> --version 2.19.5 --reset-then-reuse-values
+```
+
+- A NetworkPolicy is created by default (`networkPolicy.create`): Ignite 2 does not authenticate nodes, so the
+  discovery and communication ports admit the release's pods only. The thin client (`sql`), REST and TCP binary
+  (`jdbc`) ports, and metrics, stay open unless `networkPolicy.ingress` narrows them (keep REST open to the kubelet,
+  which probes it). Thick clients (client nodes) outside the release need a rule of their own for the discovery and
+  communication ports.
+- The policy restricts egress only with the new `networkPolicy.restrictEgress`: a release that had
+  `networkPolicy.create` and relies on its egress rules sets `restrictEgress: true`.
 
 ## Upgrading from 2.19.3
 
@@ -128,7 +145,7 @@ supports (memoryConfiguration, tracing) make the chart fail with a message.
 | deploymentSpi | string | `""` | Deployment SPI (deprecated since Ignite 2.19) |
 | encryptionSpi | string | `""` | Encryption SPI |
 | env | object | `{"EXTRA_JVM_OPTS":"","EXTRA_OPTION_LIBS":""}` | Environment variables |
-| env.EXTRA_JVM_OPTS | string | `""` | Extra JVM options, separated by spaces |
+| env.EXTRA_JVM_OPTS | string | `""` | Extra JVM options, separated by spaces, after the chart's own (e.g., -XX:-HeapDumpOnOutOfMemoryError: a JVM that runs out of memory writes a heap dump, as large as the heap and possibly holding passwords, to /tmp/heapdump.hprof in an emptyDir of the pod) |
 | env.EXTRA_OPTION_LIBS | string | `""` | Extra Ignite optional libraries (OPTION_LIBS), separated by commas |
 | executorConfiguration | string | `""` | Executor configuration |
 | extraBeans | string | `""` | Extra beans (e.g., com.mysql.cj.jdbc.MysqlDataSource) |
@@ -172,10 +189,11 @@ supports (memoryConfiguration, tracing) make the chart fail with a message.
 | nameOverride | string | `""` | String to partially override the fullname template with a string (will prepend the release name) |
 | networkPolicy.allowIntraCluster | bool | `true` | Allow ingress/egress traffic between the pods of this release (required for cluster communication) |
 | networkPolicy.allowTests | bool | `true` | Allow ingress from the chart's test pods (helm test) |
-| networkPolicy.create | bool | `false` | Create a NetworkPolicy |
-| networkPolicy.egress | list | `[{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]},{"ports":[{"port":443,"protocol":"TCP"},{"port":6443,"protocol":"TCP"},{"port":16443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]}]` | NetworkPolicy egress rules (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server rules in it) |
-| networkPolicy.ingress | list | `[]` | NetworkPolicy ingress rules (add rules for clients that need access to the cluster) |
+| networkPolicy.create | bool | `true` | Create a NetworkPolicy (on by default: Ignite 2 does not authenticate nodes, so without it or ssl.enabled any pod that reaches the discovery and communication ports can join the cluster) |
+| networkPolicy.egress | list | `[{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]},{"ports":[{"port":443,"protocol":"TCP"},{"port":6443,"protocol":"TCP"},{"port":16443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]}]` | NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server rules in it) |
+| networkPolicy.ingress | list | `[]` | NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client (sql), REST and TCP binary (jdbc) ports (and metrics with metrics.enabled) are open to all, while the discovery and communication ports admit the release's pods only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces; keep the REST port open to the kubelet, which probes it, and add a rule for the discovery and communication ports for thick clients (client nodes) outside the release |
 | networkPolicy.name | string | `""` | Name for the NetworkPolicy (defaults to fullname when empty) |
+| networkPolicy.restrictEgress | bool | `false` | Also restrict egress to the rules below (off by default, so that e.g. the data sources of extraBeans stay reachable) |
 | nodeSelector | object | `{}` | Node selector |
 | peerClassLoadingEnabled | bool | `false` | Enable the Ignite's [Zero Deployment](https://ignite.apache.org/docs/ignite2/latest/code-deployment/peer-class-loading.html#enabling-peer-class-loading) |
 | persistence.enabled | bool | `true` | Enable persistent settings - both storage and WAL (the work directory, with the binary metadata, marshaller mappings and snapshots, is kept in the storage volume at /storage/work) |

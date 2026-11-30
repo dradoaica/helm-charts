@@ -17,6 +17,23 @@
 
 Until Apache Ignite 2.19.0 (`appVersion`) is released, set `image.tag` to `2.18.0`.
 
+## Upgrading from 2.19.4
+
+Upgrade with `--reset-then-reuse-values`, so that the new default applies (with `--reuse-values`, the 2.19.4 default
+`networkPolicy.create: false` stays):
+
+```shell
+helm upgrade <release> <chart> --version 2.19.5 --reset-then-reuse-values
+```
+
+- A NetworkPolicy is created by default (`networkPolicy.create`): Ignite 2 does not authenticate nodes, so the
+  discovery and communication ports admit the release's pods only. The thin client (`sql`), REST and TCP binary
+  (`jdbc`) ports, and metrics, stay open unless `networkPolicy.ingress` narrows them (keep REST open to the kubelet,
+  which probes it). Thick clients (client nodes) outside the release need a rule of their own for the discovery and
+  communication ports.
+- The policy restricts egress only with the new `networkPolicy.restrictEgress`: a release that had
+  `networkPolicy.create` and relies on its egress rules sets `restrictEgress: true`.
+
 ## Upgrading from 2.19.3
 
 Upgrade with `--reset-then-reuse-values`, as from 2.19.2 (the chart fails with a message on values that miss the new
