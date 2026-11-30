@@ -183,7 +183,10 @@ PEER_CLASS_LOADING_ENABLED: {{ .Values.peerClassLoadingEnabled | quote }}
 {{- with .Values.sqlSchemas }}
 SQL_SCHEMAS: {{ join "," . | quote }}
 {{- end }}
-{{- if not (has (toString .Values.sqlQueryHistorySize) (list "" "<nil>")) }}
+{{- /* always passed: the server keeps no history by default, and reads an empty value as Ignite's default */}}
+{{- if has (toString .Values.sqlQueryHistorySize) (list "" "<nil>") }}
+SQL_QUERY_HISTORY_SIZE: ""
+{{- else }}
 SQL_QUERY_HISTORY_SIZE: {{ .Values.sqlQueryHistorySize | quote }}
 {{- end }}
 SPRING_EXTRA_BEANS_FILE: /app/config-extra/spring-extra-beans.xml

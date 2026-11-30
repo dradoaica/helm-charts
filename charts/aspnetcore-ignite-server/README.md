@@ -23,8 +23,8 @@ Kubernetes: `>= 1.26.0`
 ## Images
 
 Until the server 2.19.0 (`appVersion`) image is published, build it from the
-[repository](https://github.com/dradoaica/AspNetCore.Ignite/) and set `image.*` (the published 2.17.0 and 2.18.0 images
-do not start).
+[repository](https://github.com/dradoaica/AspNetCore.Ignite/) and set `image.*` (the published 2.17.0 image does not
+start; the 2.18.0 image, republished on 2026-11-29, does).
 
 ## Upgrading
 
@@ -116,7 +116,7 @@ then fails with a message).
 | networkPolicy.allowTests | bool | `true` | Allow ingress from the chart's test pods (helm test) |
 | networkPolicy.create | bool | `true` | Create a NetworkPolicy (on by default: Ignite 2 does not authenticate nodes, so without it or ssl.enabled any pod that reaches the discovery and communication ports can join the cluster) |
 | networkPolicy.egress | list | `[{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]},{"ports":[{"port":443,"protocol":"TCP"},{"port":6443,"protocol":"TCP"},{"port":16443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]}]` | NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server rules in it, e.g., when adding a rule for the OTLP collector of env.OTEL_EXPORTER_OTLP_ENDPOINT) |
-| networkPolicy.ingress | list | `[]` | NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client and management ports (and the REST ports with rest.enabled) are open to all, while the discovery and communication ports admit the release's pods only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces |
+| networkPolicy.ingress | list | `[]` | NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client and management ports (and the REST ports with rest.enabled) are open to all, while the discovery and communication ports admit the release's pods only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces; thick clients (client nodes) outside the release need a rule for the discovery and communication ports too |
 | networkPolicy.name | string | `""` | Name for the NetworkPolicy (defaults to fullname when empty) |
 | networkPolicy.restrictEgress | bool | `false` | Also restrict egress to the rules below (off by default, so that e.g. the OTLP collector of env.OTEL_EXPORTER_OTLP_ENDPOINT or the data sources of extraBeans stay reachable) |
 | nodeSelector | object | `{}` | Node selector |

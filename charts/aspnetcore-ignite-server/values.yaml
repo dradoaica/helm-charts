@@ -275,7 +275,8 @@ networkPolicy:
   allowIntraCluster: true
   # -- NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client and management ports (and the
   # REST ports with rest.enabled) are open to all, while the discovery and communication ports admit the release's pods
-  # only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces
+  # only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces; thick
+  # clients (client nodes) outside the release need a rule for the discovery and communication ports too
   ingress: [ ]
   # -- Also restrict egress to the rules below (off by default, so that e.g. the OTLP collector of
   # env.OTEL_EXPORTER_OTLP_ENDPOINT or the data sources of extraBeans stay reachable)
