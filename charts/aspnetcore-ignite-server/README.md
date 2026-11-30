@@ -1,6 +1,6 @@
 # aspnetcore-ignite-server
 
-![Version: 2.19.3](https://img.shields.io/badge/Version-2.19.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.19.0](https://img.shields.io/badge/AppVersion-2.19.0-informational?style=flat-square)
+![Version: 2.19.4](https://img.shields.io/badge/Version-2.19.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.19.0](https://img.shields.io/badge/AppVersion-2.19.0-informational?style=flat-square)
 
 Apache Ignite 2 embedded in an ASP.NET Core server with auto-discovery clustering capabilities.
 
@@ -114,10 +114,11 @@ then fails with a message).
 | nameOverride | string | `""` | String to partially override the fullname template with a string (will prepend the release name) |
 | networkPolicy.allowIntraCluster | bool | `true` | Allow ingress/egress traffic between the pods of this release (required for cluster communication) |
 | networkPolicy.allowTests | bool | `true` | Allow ingress from the chart's test pods (helm test) |
-| networkPolicy.create | bool | `false` | Create a NetworkPolicy |
-| networkPolicy.egress | list | `[{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]},{"ports":[{"port":443,"protocol":"TCP"},{"port":6443,"protocol":"TCP"},{"port":16443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]}]` | NetworkPolicy egress rules (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server rules in it, e.g., when adding a rule for the OTLP collector of env.OTEL_EXPORTER_OTLP_ENDPOINT) |
-| networkPolicy.ingress | list | `[]` | NetworkPolicy ingress rules (add rules for clients that need access to the cluster) |
+| networkPolicy.create | bool | `true` | Create a NetworkPolicy (on by default: Ignite 2 does not authenticate nodes, so without it or ssl.enabled any pod that reaches the discovery and communication ports can join the cluster) |
+| networkPolicy.egress | list | `[{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]},{"ports":[{"port":443,"protocol":"TCP"},{"port":6443,"protocol":"TCP"},{"port":16443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]}]` | NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server rules in it, e.g., when adding a rule for the OTLP collector of env.OTEL_EXPORTER_OTLP_ENDPOINT) |
+| networkPolicy.ingress | list | `[]` | NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client and management ports (and the REST ports with rest.enabled) are open to all, while the discovery and communication ports admit the release's pods only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces |
 | networkPolicy.name | string | `""` | Name for the NetworkPolicy (defaults to fullname when empty) |
+| networkPolicy.restrictEgress | bool | `false` | Also restrict egress to the rules below (off by default, so that e.g. the OTLP collector of env.OTEL_EXPORTER_OTLP_ENDPOINT or the data sources of extraBeans stay reachable) |
 | nodeSelector | object | `{}` | Node selector |
 | peerAssemblyLoadingEnabled | bool | `false` | Load .NET assemblies sent by other nodes (only for trusted clusters) |
 | peerClassLoadingEnabled | bool | `false` | Enable the Ignite's [Zero Deployment](https://ignite.apache.org/docs/ignite2/latest/code-deployment/peer-class-loading.html#enabling-peer-class-loading) |

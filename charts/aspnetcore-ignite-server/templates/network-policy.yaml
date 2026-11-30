@@ -15,7 +15,9 @@ spec:
       {{- include "aspnetcore-ignite-server.selectorLabels" . | nindent 6 }}
   policyTypes:
     - Ingress
+    {{- if .Values.networkPolicy.restrictEgress }}
     - Egress
+    {{- end }}
   ingress:
     {{- if .Values.networkPolicy.allowTests }}
     # Allow traffic from the chart's test pods (helm test)
@@ -31,9 +33,19 @@ spec:
         - podSelector:
             matchLabels: {{- include "aspnetcore-ignite-server.selectorLabels" . | nindent 14 }}
     {{- end }}
-    {{- with .Values.networkPolicy.ingress }}
-    {{- toYaml . | nindent 4 }}
+    {{- if .Values.networkPolicy.ingress }}
+    {{- toYaml .Values.networkPolicy.ingress | nindent 4 }}
+    {{- else }}
+    # Clients and monitoring, from anywhere; the discovery and communication ports admit only the rules above
+    - ports:
+        - port: {{ .Values.container.ports.thinClients }}
+        - port: {{ .Values.container.ports.management }}
+        {{- if .Values.rest.enabled }}
+        - port: {{ .Values.container.ports.rest }}
+        - port: {{ .Values.container.ports.restTcp }}
+        {{- end }}
     {{- end }}
+  {{- if .Values.networkPolicy.restrictEgress }}
   egress:
     {{- if .Values.networkPolicy.allowIntraCluster }}
     # Allow traffic between the pods of this release (e.g., node-to-node communication)
@@ -44,5 +56,6 @@ spec:
     {{- with .Values.networkPolicy.egress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  {{- end }}
 {{- end }}
 

@@ -264,18 +264,24 @@ topologySpreadConstraints:
         app.kubernetes.io/instance: '{{ .Release.Name }}'
 
 networkPolicy:
-  # -- Create a NetworkPolicy
-  create: false
+  # -- Create a NetworkPolicy (on by default: Ignite 2 does not authenticate nodes, so without it or ssl.enabled any pod
+  # that reaches the discovery and communication ports can join the cluster)
+  create: true
   # -- Name for the NetworkPolicy (defaults to fullname when empty)
   name: ""
   # -- Allow ingress from the chart's test pods (helm test)
   allowTests: true
   # -- Allow ingress/egress traffic between the pods of this release (required for cluster communication)
   allowIntraCluster: true
-  # -- NetworkPolicy ingress rules (add rules for clients that need access to the cluster)
+  # -- NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client and management ports (and the
+  # REST ports with rest.enabled) are open to all, while the discovery and communication ports admit the release's pods
+  # only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces
   ingress: [ ]
-  # -- NetworkPolicy egress rules (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server
-  # rules in it, e.g., when adding a rule for the OTLP collector of env.OTEL_EXPORTER_OTLP_ENDPOINT)
+  # -- Also restrict egress to the rules below (off by default, so that e.g. the OTLP collector of
+  # env.OTEL_EXPORTER_OTLP_ENDPOINT or the data sources of extraBeans stay reachable)
+  restrictEgress: false
+  # -- NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and
+  # Kubernetes API server rules in it, e.g., when adding a rule for the OTLP collector of env.OTEL_EXPORTER_OTLP_ENDPOINT)
   egress:
     # Allow DNS resolution
     - to:
