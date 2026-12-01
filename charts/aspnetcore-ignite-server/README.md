@@ -20,12 +20,6 @@ Apache Ignite 2 embedded in an ASP.NET Core server with auto-discovery clusterin
 
 Kubernetes: `>= 1.26.0`
 
-## Images
-
-Until the server 2.19.0 (`appVersion`) image is published, build it from the
-[repository](https://github.com/dradoaica/AspNetCore.Ignite/) and set `image.*` (the published 2.17.0 image does not
-start; the 2.18.0 image, republished on 2026-11-29, does).
-
 ## Upgrading
 
 See [docs/upgrading.md](https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/upgrading.md). Upgrade with

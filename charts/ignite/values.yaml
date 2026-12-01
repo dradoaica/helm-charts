@@ -1,4 +1,4 @@
-# Upgrading from 2.19.3, 2.19.2 or 2.18.x: see the Upgrading sections of README.md
+# Upgrading from an earlier 2.19.x chart or from 2.18.x: see the Upgrading sections of README.md
 
 global:
   # -- Global container image registry override
