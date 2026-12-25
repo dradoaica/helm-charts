@@ -237,10 +237,10 @@ data:
                 <bean class="org.apache.ignite.ssl.SslContextFactory">
                     <property name="keyAlgorithm" value="{{ .Values.ssl.keyAlgorithm }}"/>
                     <property name="keyStoreFilePath" value="{{ .Values.ssl.keyStoreFilePath }}"/>
-                    <property name="keyStorePassword" value="${IGNITE_SSL_KS_PASS}"/>
+                    <property name="keyStorePassword" value="#{systemEnvironment['IGNITE_SSL_KS_PASS']}"/>
                     <property name="keyStoreType" value="{{ .Values.ssl.keyStoreType }}"/>
                     <property name="trustStoreFilePath" value="{{ .Values.ssl.trustStoreFilePath }}"/>
-                    <property name="trustStorePassword" value="${IGNITE_SSL_TS_PASS}"/>
+                    <property name="trustStorePassword" value="#{systemEnvironment['IGNITE_SSL_TS_PASS']}"/>
                     <property name="trustStoreType" value="{{ .Values.ssl.trustStoreType }}"/>
                     <property name="protocol" value="{{ .Values.ssl.protocol }}"/>
                 </bean>

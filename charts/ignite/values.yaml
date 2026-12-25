@@ -445,9 +445,9 @@ executorConfiguration: |-
 # -- Service configuration
 serviceConfiguration: |-
 
-# -- SQL configuration (since Ignite 2.19, SQL runs on the Calcite engine by default, and on H2 only with the
-# QUERY_ENGINE('h2') hint; make org.apache.ignite.indexing.IndexingQueryEngineConfiguration the default engine to keep
-# H2)
+# -- SQL configuration (since Ignite 2.19, SQL runs on the Calcite engine by default, which rounds fractions written to
+# DECIMAL columns declared without a scale, and on H2 only with the QUERY_ENGINE('h2') hint; to keep H2 as the default
+# engine, see Upgrading from 2.18.x in README.md)
 sqlConfiguration: |-
 
 # -- Number of SQL queries each node keeps in its history (defaults to 0, as the node that ran the activation job's
@@ -460,7 +460,8 @@ transactionConfiguration: |-
 
 # -- SSL configuration
 ssl:
-  # -- Enable SSL (between nodes)
+  # -- Enable SSL (between nodes). Mount the stores with extraVolumes and extraVolumeMounts; renewed ones are loaded
+  # without a restart (see SSL certificates in README.md)
   enabled: false
   # -- Key manager algorithm that will be used to create a key manager
   keyAlgorithm: SunX509

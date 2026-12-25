@@ -136,7 +136,7 @@ spec:
             # Set to false to switch off the memory-mapped file approach for WAL in LOG_ONLY mode.
             - name: IGNITE_WAL_MMAP
               value: 'false'
-            #region For the Ignite XML configurations environment variables substitutions (e.g., <property name="keyStorePassword" value="${IGNITE_SSL_KS_PASS}"/>).
+            #region Read by the Spring XML configuration (e.g., <property name="keyStorePassword" value="#{systemEnvironment['IGNITE_SSL_KS_PASS']}"/>).
             - name: IGNITE_SSL_KS_PASS
               valueFrom:
                 secretKeyRef:

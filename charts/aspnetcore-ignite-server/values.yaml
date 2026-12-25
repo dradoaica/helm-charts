@@ -336,9 +336,8 @@ autoscaling:
         periodSeconds: 600
 
 ingress:
-  # -- Create an Ingress for the REST API (requires rest.enabled; unencrypted, and Jetty 11 has no public fix for an
-  # HTTP
-  # request smuggling flaw - not for untrusted networks)
+  # -- Create an Ingress for the REST API (requires rest.enabled; unencrypted, and the Jetty 11 of Ignite 2.18 has no
+  # public fix for an HTTP request smuggling flaw - not for untrusted networks)
   create: false
   # -- IngressClass that will be used to implement the Ingress
   className: ""
@@ -443,6 +442,10 @@ dataStorage:
 
 # -- Executor configuration
 executorConfiguration: |-
+# -- SQL configuration (a SqlConfiguration bean, e.g., to keep H2 as the default engine: since Ignite 2.19, SQL runs on
+# Calcite, which rounds fractions written to DECIMAL columns declared without a scale; see docs/upgrading.md of
+# AspNetCore.Ignite. sqlSchemas and sqlQueryHistorySize apply on top of it)
+sqlConfiguration: |-
 # -- SQL schemas created on start
 sqlSchemas: [ ]
 # -- Number of SQL queries each node keeps in its history (defaults to 0, as a node that applies a new ignite password

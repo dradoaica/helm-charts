@@ -14,7 +14,7 @@ data:
     {{ .Values.extraBeans | nindent 4 }}
     {{- end }}
   spring-extra-properties.xml: |
-    {{- range $section := list "userAttributes" "binaryConfiguration" "cacheConfiguration" "executorConfiguration" "transactionConfiguration" "collisionSpi" "deploymentSpi" "failoverSpi" "loadBalancingSpi" }}
+    {{- range $section := list "userAttributes" "binaryConfiguration" "cacheConfiguration" "executorConfiguration" "sqlConfiguration" "transactionConfiguration" "collisionSpi" "deploymentSpi" "failoverSpi" "loadBalancingSpi" }}
     {{- with (get $.Values $section) }}
     <property name="{{ $section }}">
         {{- . | nindent 8 }}
