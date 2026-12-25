@@ -482,7 +482,7 @@ ssl:
   protocol: TLSv1.2
   # -- SSL client connector configuration
   clientConnector:
-    # -- Enable SSL for the client connector (thin clients, JDBC, ODBC)
+    # -- Enable SSL for the client connector (thin clients, JDBC, ODBC); requires ssl.enabled
     enabled: false
     # -- Client authentication for the client connector
     clientAuth: false

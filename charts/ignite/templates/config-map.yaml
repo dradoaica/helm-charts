@@ -7,6 +7,9 @@
 {{- if and .Values.authentication.enabled (not .Values.persistence.enabled) }}
 {{- fail "authentication.enabled requires persistence.enabled (Ignite keeps the users in its persistent metastorage)" }}
 {{- end }}
+{{- if and .Values.ssl.clientConnector.enabled (not .Values.ssl.enabled) }}
+{{- fail "ssl.clientConnector.enabled requires ssl.enabled (the client connector uses the stores of the nodes); without it, clients would connect without encryption" }}
+{{- end }}
 {{- $sqlQueryHistorySize := ternary "" (toString .Values.sqlQueryHistorySize) (has (toString .Values.sqlQueryHistorySize) (list "" "<nil>")) }}
 apiVersion: v1
 kind: ConfigMap

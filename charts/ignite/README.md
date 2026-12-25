@@ -44,6 +44,10 @@ What changed, newest first:
   - `timeouts.failureDetectionTimeout` applies to the communication between nodes too: the default `communicationSpi` no
     longer sets `connectTimeout`, which made Ignite ignore it there. It no longer sets `slowClientQueueLimit` either,
     which had no effect.
+  - `ssl.clientConnector.enabled` without `ssl.enabled` is refused: it had no effect, so clients connected without
+    encryption.
+  - A password that ends with a line break (e.g., in a Secret made from a file) works: the activation job set it without
+    the line break, and then failed to log in.
 - 2.19.4:
   - The default `networkPolicy.egress` allows the Kubernetes API server on port 16443 too (MicroK8s, where the nodes
     did not find each other).
@@ -114,6 +118,9 @@ default engine (below) until you have. Seen on 2.19.0-rc1:
 - **Calcite rounds fractions in `DECIMAL` columns declared without a scale**, without an error: `INSERT ... VALUES (3.5)`
   stores `4`, also in tables created on 2.18. Data already stored, query parameters and columns with a scale
   (`DECIMAL(10, 2)`) keep their fractions.
+- **Calcite leaves out rows of tables without backups while a node is down**, without an error: with one of two nodes
+  stopped, `SELECT COUNT(*)` counted about half of the rows. H2 fails such a query. See
+  [Tables without backups](#tables-without-backups).
 - SQL through the REST API (`cmd=qryfldexe`) fails with a `ClassCastException`, also for statements that were applied,
   such as an `INSERT`: do not repeat them because of this error.
 
@@ -139,7 +146,8 @@ sqlConfiguration: |-
 
 A table created without `backups` (Ignite's default is 0) has one copy of its data. With persistence, a rolling restart
 (most `helm upgrade` runs) makes its partitions lost: the data is still on disk, but reads and writes fail (e.g.,
-"cache partition has been lost") until the partitions are reset. Create tables with backups
+"cache partition has been lost") until the partitions are reset. While a node is down, queries on Calcite, the default
+engine of Ignite 2.19, return only the rows of the other nodes, without an error. Create tables with backups
 (`WITH "backups=1"`), or, once every pod is ready again, list the affected caches with SQL:
 
 ```sql
@@ -167,7 +175,11 @@ kubectl exec -it <release>-ignite-cluster-0 -- /opt/ignite/apache-ignite/bin/con
   --user ignite --keystore <keyStoreFilePath> --truststore <trustStoreFilePath>
 ```
 
-(`--keystore` and `--truststore` with `ssl.clientConnector.enabled`.) Without it, the nodes load the renewed stores on
+(`--keystore` and `--truststore` with `ssl.clientConnector.enabled`.) If the new certificate has another issuer, renew
+in two rounds: first a trust store with both issuers, loaded with this command, then the key store. Otherwise the nodes
+and `control.sh` refuse the new certificate.
+
+Without the reload, the nodes load the renewed stores on
 their own 7 days before the certificate they use expires. New store passwords need a `helm upgrade`, which restarts the
 pods.
 
@@ -306,7 +318,7 @@ pods.
 | ssl | object | `{"clientConnector":{"clientAuth":false,"enabled":false},"enabled":false,"existingSecret":{"keys":{"ksPass":"","tsPass":""},"name":""},"keyAlgorithm":"SunX509","keyStoreFilePath":"","keyStorePassword":"","keyStoreType":"JKS","manageSecret":true,"protocol":"TLSv1.2","trustStoreFilePath":"","trustStorePassword":"","trustStoreType":"JKS"}` | SSL configuration |
 | ssl.clientConnector | object | `{"clientAuth":false,"enabled":false}` | SSL client connector configuration |
 | ssl.clientConnector.clientAuth | bool | `false` | Client authentication for the client connector |
-| ssl.clientConnector.enabled | bool | `false` | Enable SSL for the client connector (thin clients, JDBC, ODBC) |
+| ssl.clientConnector.enabled | bool | `false` | Enable SSL for the client connector (thin clients, JDBC, ODBC); requires ssl.enabled |
 | ssl.enabled | bool | `false` | Enable SSL (between nodes). Mount the stores with extraVolumes and extraVolumeMounts; renewed ones are loaded without a restart (see SSL certificates in README.md) |
 | ssl.existingSecret | object | `{"keys":{"ksPass":"","tsPass":""},"name":""}` | Use an existing Secret for SSL keystore/truststore passphrases instead of a chart-managed Secret |
 | ssl.existingSecret.keys | object | `{"ksPass":"","tsPass":""}` | Optional mapping to override the expected key names in the existing Secret |

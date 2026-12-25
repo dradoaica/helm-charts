@@ -154,7 +154,9 @@ spec:
 
                       echo "[INFO] Executing the 'ALTER USER' SQL DDL command..."
                       # Escape single quotes for the SQL string literal ('' stands for ')
-                      SQL_PASSWORD=$(printf '%s' "$NEW_PASSWORD" | sed "s/'/''/g")
+                      # and keep line breaks at the end, which $(...) removes (hence the extra dot)
+                      SQL_PASSWORD=$(printf '%s.' "$NEW_PASSWORD" | sed "s/'/''/g")
+                      SQL_PASSWORD=${SQL_PASSWORD%.}
                       ALTER_USER_RES=$(ignite_rest "$CURRENT_PASSWORD" \
                         --data-urlencode "cmd=qryfldexe" \
                         --data-urlencode "pageSize=1" \
