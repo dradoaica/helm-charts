@@ -443,8 +443,9 @@ dataStorage:
 # -- Executor configuration
 executorConfiguration: |-
 # -- SQL configuration (a SqlConfiguration bean, e.g., to keep H2 as the default engine: since Ignite 2.19, SQL runs on
-# Calcite, which rounds fractions written to DECIMAL columns declared without a scale; see docs/upgrading.md of
-# AspNetCore.Ignite. sqlSchemas and sqlQueryHistorySize apply on top of it)
+# Calcite, which refuses SQL that only H2 knows, e.g., MERGE INTO ... VALUES, and rounds fractions written to DECIMAL
+# columns declared without a scale; see docs/upgrading.md of AspNetCore.Ignite. sqlSchemas and sqlQueryHistorySize
+# apply on top of it)
 sqlConfiguration: |-
 # -- SQL schemas created on start
 sqlSchemas: [ ]

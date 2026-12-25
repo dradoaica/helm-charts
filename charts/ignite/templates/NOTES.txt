@@ -16,6 +16,9 @@ Control utility:        kubectl exec -it -n {{ .Release.Namespace }} {{ include 
 
 Before stopping the whole cluster (helm uninstall, scaling to 0), deactivate it (control.sh --set-state INACTIVE);
 otherwise, its last nodes wait for each other to take over their partitions until they are killed.
+
+After a rolling restart (e.g., an upgrade), tables without backups fail with lost partitions until these are reset
+(control.sh --cache reset_lost_partitions <cache>): see "Tables without backups" in README.md.
 {{- end }}
 {{- if and .Values.authentication.enabled (not .Values.authentication.existingSecret.name) (or (not .Values.authentication.igniteUserPassword) (eq .Values.authentication.igniteUserPassword "ignite")) }}
 

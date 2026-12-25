@@ -445,9 +445,10 @@ executorConfiguration: |-
 # -- Service configuration
 serviceConfiguration: |-
 
-# -- SQL configuration (since Ignite 2.19, SQL runs on the Calcite engine by default, which rounds fractions written to
-# DECIMAL columns declared without a scale, and on H2 only with the QUERY_ENGINE('h2') hint; to keep H2 as the default
-# engine, see Upgrading from 2.18.x in README.md)
+# -- SQL configuration (since Ignite 2.19, SQL runs on the Calcite engine by default, which refuses SQL that only H2
+# knows, e.g., MERGE INTO ... VALUES, and rounds fractions written to DECIMAL columns declared without a scale; H2 runs
+# only statements with the QUERY_ENGINE('h2') hint. To keep H2 as the default engine, see Upgrading from 2.18.x in
+# README.md)
 sqlConfiguration: |-
 
 # -- Number of SQL queries each node keeps in its history (defaults to 0, as the node that ran the activation job's
@@ -501,13 +502,12 @@ ssl:
 # -- Collision SPI
 collisionSpi: |-
 
-# -- Communication SPI
+# -- Communication SPI (setting its connectTimeout, maxConnectTimeout or reconnectCount makes it ignore
+# timeouts.failureDetectionTimeout)
 communicationSpi: |-
   <bean class="org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi">
       <property name="messageQueueLimit" value="2048"/>
-      <property name="slowClientQueueLimit" value="2048"/>
       <property name="socketWriteTimeout" value="5000"/>
-      <property name="connectTimeout" value="10000"/>
   </bean>
 
 # -- Deployment SPI (deprecated since Ignite 2.19)

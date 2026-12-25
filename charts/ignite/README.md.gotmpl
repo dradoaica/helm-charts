@@ -34,6 +34,9 @@ What changed, newest first:
     communication ports.
   - The policy restricts egress only with the new `networkPolicy.restrictEgress`: a release that had
     `networkPolicy.create` and relies on its egress rules sets `restrictEgress: true`.
+  - `timeouts.failureDetectionTimeout` applies to the communication between nodes too: the default `communicationSpi` no
+    longer sets `connectTimeout`, which made Ignite ignore it there. It no longer sets `slowClientQueueLimit` either,
+    which had no effect.
 - 2.19.4:
   - The default `networkPolicy.egress` allows the Kubernetes API server on port 16443 too (MicroK8s, where the nodes
     did not find each other).
@@ -75,18 +78,39 @@ directory (binary metadata, marshaller mappings, snapshots) out of the storage v
    helm upgrade <release> <chart> --version {{ template "chart.version" . }} --reset-then-reuse-values --set image.tag=2.19.0
    ```
 
+The first step is a rolling restart, so tables without backups need their
+[lost partitions reset](#tables-without-backups) after the second one.
+
 Without persistence, only the second step applies (without the deactivation). Values that Ignite 2.19 no longer
 supports (memoryConfiguration, tracing) make the chart fail with a message.
 
-Ignite 2.19 runs SQL on the Calcite engine by default (seen on 2.19.0-rc1):
+Ignite 2.19 runs SQL on the Calcite engine by default. Test the SQL of your applications on it first, or keep H2 as the
+default engine (below) until you have. Seen on 2.19.0-rc1:
 
+- **SQL that only H2 knows fails** with a parsing or validation error. Not a complete list:
+
+  | Worked on 2.18, fails on Calcite                            | Works on Calcite                                             |
+  |-------------------------------------------------------------|--------------------------------------------------------------|
+  | `MERGE INTO t (...) VALUES (...)`                           | `MERGE INTO t USING ... ON ... WHEN MATCHED ...`             |
+  | `EXPLAIN SELECT ...`                                        | `EXPLAIN PLAN FOR SELECT ...`                                |
+  | `SELECT TOP 2 ...`                                          | `SELECT ... LIMIT 2`                                         |
+  | `USE INDEX (i)`                                             | `/*+ FORCE_INDEX(i) */`                                      |
+  | `UPDATE` or `DELETE ... LIMIT n`, `SET STREAMING`, `REGEXP` | -                                                            |
+  | `NOW()`, `IFNULL`, `CASEWHEN`, `LCASE`, `TRUNC`             | `CURRENT_TIMESTAMP`, `COALESCE`, `CASE`, `LOWER`, `TRUNCATE` |
+  | `DATEADD`, `DATEDIFF`, `FORMATDATETIME`                     | `TIMESTAMPADD`, `TIMESTAMPDIFF`, `TO_CHAR`                   |
+  | `INSTR`, `LOCATE`, `DAY_OF_WEEK`                            | `POSITION(... IN ...)`, `DAYOFWEEK`                          |
+  | `PARSEDATETIME`, `RANDOM_UUID`, `HASH`                      | -                                                            |
+  | Column types `DATETIME`, `LONG`, `INT8`, `TEXT`, `VARCHAR2` | `TIMESTAMP`, `BIGINT`, `VARCHAR`                             |
+
+  A statement with the hint `/*+ QUERY_ENGINE('h2') */` still runs on H2, e.g.,
+  `MERGE /*+ QUERY_ENGINE('h2') */ INTO t (...) VALUES (...)`.
 - **Calcite rounds fractions in `DECIMAL` columns declared without a scale**, without an error: `INSERT ... VALUES (3.5)`
   stores `4`, also in tables created on 2.18. Data already stored, query parameters and columns with a scale
   (`DECIMAL(10, 2)`) keep their fractions.
 - SQL through the REST API (`cmd=qryfldexe`) fails with a `ClassCastException`, also for statements that were applied,
   such as an `INSERT`: do not repeat them because of this error.
 
-To avoid both, keep H2 as the default engine (from 2.19 only, as the 2.18 pods do not load Calcite; it replaces
+To avoid all of these, keep H2 as the default engine (from 2.19 only, as the 2.18 pods do not load Calcite; it replaces
 `sqlQueryHistorySize`, so set the size here too):
 
 ```yaml
@@ -103,6 +127,28 @@ sqlConfiguration: |-
       </property>
   </bean>
 ```
+
+## Tables without backups
+
+A table created without `backups` (Ignite's default is 0) has one copy of its data. With persistence, a rolling restart
+(most `helm upgrade` runs) makes its partitions lost: the data is still on disk, but reads and writes fail (e.g.,
+"cache partition has been lost") until the partitions are reset. Create tables with backups
+(`WITH "backups=1"`), or, once every pod is ready again, list the affected caches with SQL:
+
+```sql
+SELECT DISTINCT G.CACHE_GROUP_NAME FROM SYS.PARTITION_STATES P
+JOIN SYS.CACHE_GROUPS G ON G.CACHE_GROUP_ID = P.CACHE_GROUP_ID WHERE P.STATE = 'LOST'
+```
+
+and reset them (the cache of table `T` is `SQL_PUBLIC_T`):
+
+```shell
+kubectl exec -it <release>-ignite-cluster-0 -- /opt/ignite/apache-ignite/bin/control.sh --user ignite \
+  --cache reset_lost_partitions <cache>,<cache>
+```
+
+Reset them only once every node is back, as the only copy of their data may be on the missing one. A clean stop of the
+whole cluster (deactivated, then scaled to 0) does not lose partitions.
 
 ## SSL certificates
 
