@@ -49,6 +49,10 @@ image:
   # -- Main container image pull policy
   pullPolicy: IfNotPresent
 
+# -- Apache Ignite version of the image (defaults to image.tag; required when the tag does not start with it, e.g.,
+# latest), used to refuse rolling upgrades across Ignite minor versions
+igniteVersion: ""
+
 serviceAccount:
   # -- Create a dedicated ServiceAccount
   create: true

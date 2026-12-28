@@ -129,7 +129,17 @@ Return the proper image name
 The Apache Ignite version of the image
 */}}
 {{- define "aspnetcore-ignite-server.igniteVersion" -}}
-{{- default (index .Chart.Annotations "ignite.apache.org/version") .Values.igniteVersion -}}
+{{- include "aspnetcore-ignite-server.string" (dict "name" "igniteVersion" "value" .Values.igniteVersion) | default (index .Chart.Annotations "ignite.apache.org/version") -}}
+{{- end -}}
+
+{{/*
+A value that must be a string (Helm reads an unquoted 12345678 in a values file as 1.2345678e+07, and 2.20 as 2.2)
+*/}}
+{{- define "aspnetcore-ignite-server.string" -}}
+{{- if not (or (kindIs "string" .value) (kindIs "invalid" .value)) -}}
+{{- fail (printf "%s must be a string: put it in quotes in a values file, or pass it with --set-string" .name) -}}
+{{- end -}}
+{{- default "" .value -}}
 {{- end -}}
 
 {{/*

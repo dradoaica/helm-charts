@@ -336,8 +336,8 @@ autoscaling:
         periodSeconds: 600
 
 ingress:
-  # -- Create an Ingress for the REST API (requires rest.enabled; unencrypted, and the Jetty 11 of Ignite 2.18 has no
-  # public fix for an HTTP request smuggling flaw - not for untrusted networks)
+  # -- Create an Ingress for the REST API (requires rest.enabled; unencrypted - not for untrusted networks, least
+  # of all with an image on Ignite 2.18, whose Jetty 11 has no public fix for an HTTP request smuggling flaw)
   create: false
   # -- IngressClass that will be used to implement the Ingress
   className: ""

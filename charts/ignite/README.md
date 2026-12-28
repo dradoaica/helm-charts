@@ -48,6 +48,10 @@ What changed, newest first:
     encryption.
   - A password that ends with a line break (e.g., in a Secret made from a file) works: the activation job set it without
     the line break, and then failed to log in.
+  - The new `igniteVersion` names the Ignite version of the image. It is required when `image.tag` does not start with
+    it (e.g., `latest`): the chart could not tell the version then, and let rolling upgrades across Ignite minor
+    versions through.
+  - A password given as a number (e.g., `12345678` without quotes) is refused with a message that says what to do.
 - 2.19.4:
   - The default `networkPolicy.egress` allows the Kubernetes API server on port 16443 too (MicroK8s, where the nodes
     did not find each other).
@@ -92,11 +96,15 @@ directory (binary metadata, marshaller mappings, snapshots) out of the storage v
 The first step is a rolling restart, so tables without backups need their
 [lost partitions reset](#tables-without-backups) after the second one.
 
+The chart reads the running version from the cluster. Tools that only render the chart (e.g., Argo CD, or `helm
+template`) give it no access to the cluster, so the check does not run: stop the cluster yourself before you change the
+Ignite minor version.
+
 Without persistence, only the second step applies (without the deactivation). Values that Ignite 2.19 no longer
 supports (memoryConfiguration, tracing) make the chart fail with a message.
 
 Ignite 2.19 runs SQL on the Calcite engine by default. Test the SQL of your applications on it first, or keep H2 as the
-default engine (below) until you have. Seen on 2.19.0-rc1:
+default engine (below) until you have. Seen on 2.19.0-rc2:
 
 - **SQL that only H2 knows fails** with a parsing or validation error. Not a complete list:
 
@@ -121,6 +129,7 @@ default engine (below) until you have. Seen on 2.19.0-rc1:
 - **Calcite leaves out rows of tables without backups while a node is down**, without an error: with one of two nodes
   stopped, `SELECT COUNT(*)` counted about half of the rows. H2 fails such a query. See
   [Tables without backups](#tables-without-backups).
+- Calcite rounds fractional `FETCH`, `OFFSET` and `LIMIT` values half up: `LIMIT 1.5` returns two rows.
 - SQL through the REST API (`cmd=qryfldexe`) fails with a `ClassCastException`, also for statements that were applied,
   such as an `INSERT`: do not repeat them because of this error.
 
@@ -146,9 +155,10 @@ sqlConfiguration: |-
 
 A table created without `backups` (Ignite's default is 0) has one copy of its data. With persistence, a rolling restart
 (most `helm upgrade` runs) makes its partitions lost: the data is still on disk, but reads and writes fail (e.g.,
-"cache partition has been lost") until the partitions are reset. While a node is down, queries on Calcite, the default
-engine of Ignite 2.19, return only the rows of the other nodes, without an error. Create tables with backups
-(`WITH "backups=1"`), or, once every pod is ready again, list the affected caches with SQL:
+"cache partition has been lost", or "Failed to reserve partition for query execution" on Calcite) until the partitions
+are reset. While a node is down, queries on Calcite, the default engine of Ignite 2.19, return only the rows of the
+other nodes, without an error. Create tables with backups (`WITH "backups=1"`), or, once every pod is ready again, list
+the affected caches with SQL:
 
 ```sql
 SELECT DISTINCT G.CACHE_GROUP_NAME FROM SYS.PARTITION_STATES P
@@ -242,6 +252,7 @@ pods.
 | fullnameOverride | string | `""` | String to fully override the fullname template with a string |
 | global.imagePullSecrets | list | `[]` | Global pod image pull secrets |
 | global.imageRegistry | string | `""` | Global container image registry override |
+| igniteVersion | string | `""` | Apache Ignite version of the image (defaults to image.tag; required when the tag does not start with it, e.g., latest), used to refuse rolling upgrades across Ignite minor versions |
 | image.pullPolicy | string | `"IfNotPresent"` | Main container image pull policy |
 | image.registry | string | `"docker.io"` | Main container image registry |
 | image.repository | string | `"apacheignite/ignite"` | Main container image repository |

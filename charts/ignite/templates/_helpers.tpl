@@ -136,6 +136,17 @@ Return the proper image name
 {{- end -}}
 
 {{/*
+The Apache Ignite version of the image
+*/}}
+{{- define "ignite.igniteVersion" -}}
+{{- $version := include "ignite.string" (dict "name" "igniteVersion" "value" .Values.igniteVersion) | default (.Values.image.tag | default .Chart.AppVersion | toString) -}}
+{{- if not (regexMatch "^[0-9]+\\.[0-9]+" $version) -}}
+{{- fail (printf "The Ignite version of the image is not known from %q: set igniteVersion to it (e.g., 2.19.0), as the chart refuses rolling upgrades across Ignite minor versions by it" $version) -}}
+{{- end -}}
+{{- $version -}}
+{{- end -}}
+
+{{/*
 Return the proper activation job image name
 */}}
 {{- define "ignite.activationJob.image" -}}
@@ -148,6 +159,16 @@ Return the proper activation job image name
         {{- end }}
     {{- end }}
 {{- printf "%s/%s:%s" $registryName $repositoryName $tag -}}
+{{- end -}}
+
+{{/*
+A value that must be a string (Helm reads an unquoted 12345678 in a values file as 1.2345678e+07, and 2.20 as 2.2)
+*/}}
+{{- define "ignite.string" -}}
+{{- if not (or (kindIs "string" .value) (kindIs "invalid" .value)) -}}
+{{- fail (printf "%s must be a string: put it in quotes in a values file, or pass it with --set-string" .name) -}}
+{{- end -}}
+{{- default "" .value -}}
 {{- end -}}
 
 {{/*

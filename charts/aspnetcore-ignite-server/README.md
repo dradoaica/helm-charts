@@ -26,6 +26,11 @@ See [docs/upgrading.md](https://github.com/dradoaica/AspNetCore.Ignite/blob/main
 `--reset-then-reuse-values` (not `--reuse-values`, which keeps the old defaults and misses the new settings; the chart
 then fails with a message).
 
+Nodes of different Ignite minor versions cannot form one cluster, so the chart refuses to replace running pods with pods
+of another minor version. It reads the running version from the cluster. Tools that only render the chart (e.g., Argo
+CD, or `helm template`) give it no access to the cluster, so the check does not run: stop the cluster yourself before you
+change the Ignite minor version.
+
 ## Values
 
 | Key | Type | Default | Description |
@@ -89,7 +94,7 @@ then fails with a message).
 | image.tag | string | `""` | Main container image tag (defaults to appVersion when empty) |
 | ingress.annotations | object | `{}` | Additional annotations for the Ingress |
 | ingress.className | string | `""` | IngressClass that will be used to implement the Ingress |
-| ingress.create | bool | `false` | Create an Ingress for the REST API (requires rest.enabled; unencrypted, and the Jetty 11 of Ignite 2.18 has no public fix for an HTTP request smuggling flaw - not for untrusted networks) |
+| ingress.create | bool | `false` | Create an Ingress for the REST API (requires rest.enabled; unencrypted - not for untrusted networks, least of all with an image on Ignite 2.18, whose Jetty 11 has no public fix for an HTTP request smuggling flaw) |
 | ingress.hosts | list | `[{"host":"ignite.local","paths":[{"path":"/","pathType":"Prefix","port":8080}]}]` | List of Ingress hosts with path configuration |
 | ingress.tls | list | `[]` | TLS configuration for Ingress |
 | labels | object | `{}` | Additional labels to add to all resources |

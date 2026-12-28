@@ -3,12 +3,18 @@
 {{- $statefulSet := lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-cluster" (include "ignite.fullname" .)) }}
 {{- if $statefulSet }}
 {{- if gt (int $statefulSet.spec.replicas) 0 }}
-{{- $target := regexFind "^[0-9]+\\.[0-9]+" (.Values.image.tag | default .Chart.AppVersion | toString) }}
+{{- $target := regexFind "^[0-9]+\\.[0-9]+" (include "ignite.igniteVersion" .) }}
+{{- $running := regexFind "^[0-9]+\\.[0-9]+" (get (default (dict) $statefulSet.metadata.annotations) "ignite.apache.org/version") }}
+{{- if not $running }}
+{{- /* A release of chart 2.19.4 or earlier */}}
 {{- range $statefulSet.spec.template.spec.containers }}
-{{- $running := regexFind "^[0-9]+\\.[0-9]+" (last (splitList ":" .image)) }}
-{{- if and (eq .name "ignite-node") $running $target (ne $running $target) }}
-{{- fail (printf "The cluster runs Ignite %s, whose nodes cannot form a cluster with Ignite %s nodes. Stop it first (deactivate it with control.sh --set-state INACTIVE when persistent, then scale the StatefulSet %s to 0) and upgrade again" $running $target $statefulSet.metadata.name) }}
+{{- if eq .name "ignite-node" }}
+{{- $running = regexFind "^[0-9]+\\.[0-9]+" (last (splitList ":" (first (splitList "@" .image)))) }}
 {{- end }}
+{{- end }}
+{{- end }}
+{{- if and $running (ne $running $target) }}
+{{- fail (printf "The cluster runs Ignite %s, whose nodes cannot form a cluster with Ignite %s nodes. Stop it first (deactivate it with control.sh --set-state INACTIVE when persistent, then scale the StatefulSet %s to 0) and upgrade again" $running $target $statefulSet.metadata.name) }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -18,10 +24,12 @@ metadata:
   name: {{ include "ignite.fullname" . }}-cluster
   labels:
     {{- include "ignite.labels" . | nindent 4 }}
-  {{- with (include "ignite.annotations" .) }}
   annotations:
+    # Read by the next upgrade (see above)
+    ignite.apache.org/version: {{ include "ignite.igniteVersion" . | quote }}
+    {{- with (include "ignite.annotations" .) }}
     {{- . | nindent 4 }}
-  {{- end }}
+    {{- end }}
 spec:
   selector:
     matchLabels:
