@@ -34,4 +34,9 @@ WARNING: without ssl.enabled or networkPolicy.create, any pod can join the clust
 
 WARNING: env.ACTIVATION_MIN_SERVER_NODES above 1 needs podManagementPolicy Parallel.
 {{- end }}
+{{- if and (or .Values.persistence.enabled .Values.authentication.enabled) (lt (int .Values.env.ACTIVATION_MIN_SERVER_NODES) (int .Values.replicaCount)) }}
+
+WARNING: env.ACTIVATION_MIN_SERVER_NODES ({{ int .Values.env.ACTIVATION_MIN_SERVER_NODES }}) is below replicaCount ({{ int .Values.replicaCount }}): after a full stop, the first pods
+back activate the cluster, and data of the other pods may be unreadable until they return. Set it to replicaCount.
+{{- end }}
 
