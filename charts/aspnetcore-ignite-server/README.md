@@ -44,7 +44,7 @@ change the Ignite minor version.
 | authentication.existingSecret.previousKey | string | `""` | Key in the existing Secret that holds the previous password (defaults to 'ignite-user-previous-password'; optional) |
 | authentication.igniteUserPassword | string | `""` | Password for the ignite user (defaults to ignite when empty) |
 | authentication.igniteUserPreviousPassword | string | `""` | Current password of the ignite user, when rotating it to igniteUserPassword |
-| authentication.manageSecret | bool | `true` | When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified |
+| authentication.manageSecret | bool | `true` | When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified; when false, the pods wait for a Secret `<fullname>-auth` created outside the chart (igniteUserPassword is not used) |
 | autoscaling.create | bool | `false` | Create a HorizontalPodAutoscaler that only scales up - see the values.yaml comments |
 | autoscaling.maxReplicas | int | `10` | Maximum number of replicas |
 | autoscaling.minReplicas | int | `1` | Minimum number of replicas (not below replicaCount) |
@@ -53,7 +53,7 @@ change the Ignite minor version.
 | binaryConfiguration | string | `""` | Binary configuration |
 | cacheConfiguration | string | `""` | Cache configuration |
 | collisionSpi | string | `""` | Collision SPI |
-| container.ports | object | `{"management":9464,"rest":8080,"restTcp":11211,"spiCommunication":47100,"spiDiscovery":47500,"thinClients":10800}` | Container ports used by the Pod spec and as Service targetPort values |
+| container.ports | object | `{"management":9464,"rest":8080,"restTcp":11211,"spiCommunication":47100,"spiDiscovery":47500,"thinClients":10800}` | Container ports used by the Pod spec, the NetworkPolicy and as Service targetPort values. Only management is passed to the server; the others must be the ports it listens on, so change them only with an env.CONFIG_FILE that does too |
 | container.ports.management | int | `9464` | Health checks and /metrics |
 | container.ports.rest | int | `8080` | REST API (only with rest.enabled) |
 | container.ports.restTcp | int | `11211` | TCP binary protocol (only with rest.enabled) |
@@ -141,7 +141,7 @@ change the Ignite minor version.
 | persistence.walVolume.size | string | `"8Gi"` | Persistent volume size for WAL |
 | persistence.walVolume.storageClass | string | `""` | Persistent volume storage class for WAL (empty string uses cluster default) |
 | podAnnotations | object | `{}` | Additional annotations to add to pods |
-| podDisruptionBudget.create | bool | `true` | Create a PodDisruptionBudget (only with more than one replica) |
+| podDisruptionBudget.create | bool | `true` | Create a PodDisruptionBudget (only with more than one replica, or with autoscaling.create) |
 | podDisruptionBudget.maxUnavailable | int | `1` | Maximum number of pods that can be unavailable during disruptions (used when minAvailable is empty) |
 | podDisruptionBudget.minAvailable | string | `""` | Minimum number of pods that must be available during disruptions (if set, used instead of maxUnavailable) |
 | podLabels | object | `{}` | Additional labels to add to pods |

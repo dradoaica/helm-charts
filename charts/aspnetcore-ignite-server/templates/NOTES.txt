@@ -22,7 +22,7 @@ otherwise, its last nodes wait env.GRACEFUL_STOP_TIMEOUT_IN_SECONDS for each oth
 WARNING: authentication.enabled keeps Ignite persistence on, so the data lives in an emptyDir (lost with the pod) and the
 cluster behaves as a persistent one (baseline, lost partitions). Set authentication.enabled=false for an in-memory cluster.
 {{- end }}
-{{- if and .Values.authentication.enabled (not .Values.authentication.existingSecret.name) (or (not .Values.authentication.igniteUserPassword) (eq .Values.authentication.igniteUserPassword "ignite")) }}
+{{- if and .Values.authentication.enabled (not .Values.authentication.existingSecret.name) (ne false .Values.authentication.manageSecret) (or (not .Values.authentication.igniteUserPassword) (eq .Values.authentication.igniteUserPassword "ignite")) }}
 
 WARNING: the 'ignite' user keeps its well-known default password: set authentication.igniteUserPassword (or authentication.existingSecret).
 {{- end }}

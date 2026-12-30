@@ -175,7 +175,9 @@ startupProbe:
 lifecycleHooks: { }
 
 container:
-  # -- Container ports used by the Pod spec and as Service targetPort values
+  # -- Container ports used by the Pod spec, the NetworkPolicy and as Service targetPort values. Only management is
+  # passed to the server; the others must be the ports it listens on, so change them only with an env.CONFIG_FILE that
+  # does too
   ports:
     # -- Thin clients, JDBC, ODBC and the control utility (client connector)
     thinClients: 10800
@@ -305,7 +307,7 @@ networkPolicy:
           protocol: TCP
 
 podDisruptionBudget:
-  # -- Create a PodDisruptionBudget (only with more than one replica)
+  # -- Create a PodDisruptionBudget (only with more than one replica, or with autoscaling.create)
   create: true
   # -- Minimum number of pods that must be available during disruptions (if set, used instead of maxUnavailable)
   minAvailable: ""
@@ -315,8 +317,8 @@ podDisruptionBudget:
 # The autoscaler only scales up (it never removes pods): a new node joins the baseline (auto-adjust) and receives data.
 #  - Every added node triggers rebalancing, which loads the other nodes: keep the scale-up steps small and far apart.
 #  - CPU is the only target (the JVM pre-touches its heap, so the memory utilization stays high whatever the load).
-#  - Every `helm upgrade` resets the StatefulSet replicas to `replicaCount`: raise it to the current number of pods
-#    first.
+#  - `helm upgrade` keeps the pods it added. Tools that only render the chart (e.g., Argo CD) cannot look them up and
+#    reset the replicas to `replicaCount`: ignore the replicas there, or raise `replicaCount` first.
 # Scale down manually via `replicaCount`, with the autoscaler off, one node at a time, and only with backups configured.
 autoscaling:
   # -- Create a HorizontalPodAutoscaler that only scales up - see the values.yaml comments
@@ -383,7 +385,8 @@ authentication:
   igniteUserPassword: ""
   # -- Current password of the ignite user, when rotating it to igniteUserPassword
   igniteUserPreviousPassword: ""
-  # -- When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified
+  # -- When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified;
+  # when false, the pods wait for a Secret `<fullname>-auth` created outside the chart (igniteUserPassword is not used)
   manageSecret: true
   # -- Use an existing Secret for the ignite user password instead of a chart-managed Secret
   existingSecret:

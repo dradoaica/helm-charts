@@ -30,6 +30,11 @@
 {{- end }}
 {{- end }}
 {{- end }}
+{{- /* An upgrade must not remove the pods that the autoscaler added: they hold data */}}
+{{- $replicas := int .Values.replicaCount }}
+{{- if and .Values.autoscaling.create $statefulSet }}
+{{- $replicas = max $replicas (int $statefulSet.spec.replicas) }}
+{{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -47,7 +52,7 @@ spec:
     matchLabels:
       {{- include "aspnetcore-ignite-server.selectorLabels" . | nindent 6 }}
   serviceName: {{ include "aspnetcore-ignite-server.fullname" . }}-svc-headless
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ $replicas }}
   {{- if .Values.podManagementPolicy }}
   podManagementPolicy: {{ .Values.podManagementPolicy }}
   {{- end }}
@@ -66,6 +71,8 @@ spec:
       labels:
         {{- include "aspnetcore-ignite-server.podLabels" . | nindent 8 }}
       annotations:
+        # kubectl exec and logs use the node, also with extraContainers
+        kubectl.kubernetes.io/default-container: ignite-node
         # Rollout on secret reference changes
         creds/aspnetcore-ignite-server-auth: {{ (default (printf "%s-auth" (include "aspnetcore-ignite-server.fullname" .)) .Values.authentication.existingSecret.name) | quote }}
         creds/aspnetcore-ignite-server-ssl: {{ (default (printf "%s-ssl" (include "aspnetcore-ignite-server.fullname" .)) .Values.ssl.existingSecret.name) | quote }}
@@ -116,9 +123,9 @@ spec:
               value: "{{ include "aspnetcore-ignite-server.fullname" . }}-svc-headless"
             - name: USE_TCP_DISCOVERY_STATIC_IP_FINDER
               value: 'false'
-            # Required in an existing Secret: without it, the ignite user would silently keep its default password
+            # Required in a Secret that the chart does not manage: without it, the ignite user would silently keep its default password
             - name: IGNITE_USER_PASSWORD
-              {{- include "aspnetcore-ignite-server.secretKeyRef" (dict "existing" .Values.authentication.existingSecret.name "key" .Values.authentication.existingSecret.key "default" "ignite-user-password" "suffix" "auth" "required" (and .Values.authentication.enabled .Values.authentication.existingSecret.name) "context" $) | nindent 14 }}
+              {{- include "aspnetcore-ignite-server.secretKeyRef" (dict "existing" .Values.authentication.existingSecret.name "key" .Values.authentication.existingSecret.key "default" "ignite-user-password" "suffix" "auth" "required" (and .Values.authentication.enabled (or .Values.authentication.existingSecret.name (eq false .Values.authentication.manageSecret))) "context" $) | nindent 14 }}
             - name: IGNITE_USER_PREVIOUS_PASSWORD
               {{- include "aspnetcore-ignite-server.secretKeyRef" (dict "existing" .Values.authentication.existingSecret.name "key" .Values.authentication.existingSecret.previousKey "default" "ignite-user-previous-password" "suffix" "auth" "context" $) | nindent 14 }}
             - name: SSL_KEY_STORE_PASSWORD
