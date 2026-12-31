@@ -18,6 +18,11 @@
 {{- end }}
 {{- end }}
 {{- end }}
+{{- /* An upgrade must not remove the pods that the autoscaler added: they hold data */}}
+{{- $replicas := int .Values.replicaCount }}
+{{- if and .Values.autoscaling.create $statefulSet }}
+{{- $replicas = max $replicas (int $statefulSet.spec.replicas) }}
+{{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -35,7 +40,7 @@ spec:
     matchLabels:
       {{- include "ignite.selectorLabels" . | nindent 6 }}
   serviceName: {{ include "ignite.fullname" . }}-svc-headless
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ $replicas }}
   {{- if .Values.podManagementPolicy }}
   podManagementPolicy: {{ .Values.podManagementPolicy }}
   {{- end }}
@@ -95,12 +100,6 @@ spec:
         {{- toYaml .Values.extraContainers | nindent 8 }}
         {{- end }}
         - name: ignite-node
-          image: {{ include "ignite.image" . }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- if .Values.containerSecurityContext.enabled }}
-          securityContext:
-            {{- toYaml (omit .Values.containerSecurityContext "enabled") | nindent 12 }}
-          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           env:
@@ -144,30 +143,11 @@ spec:
             # Set to false to switch off the memory-mapped file approach for WAL in LOG_ONLY mode.
             - name: IGNITE_WAL_MMAP
               value: 'false'
-            #region Read by the Spring XML configuration (e.g., <property name="keyStorePassword" value="#{systemEnvironment['IGNITE_SSL_KS_PASS']}"/>).
+            # Read by the Spring XML configuration (e.g., <property name="keyStorePassword" value="#{systemEnvironment['IGNITE_SSL_KS_PASS']}"/>).
             - name: IGNITE_SSL_KS_PASS
-              valueFrom:
-                secretKeyRef:
-                  {{- if .Values.ssl.existingSecret.name }}
-                  name: {{ .Values.ssl.existingSecret.name }}
-                  key: {{ default "ignite-ssl-ks-pass" .Values.ssl.existingSecret.keys.ksPass }}
-                  {{- else }}
-                  name: {{ include "ignite.fullname" . }}-ssl
-                  key: ignite-ssl-ks-pass
-                  {{- end }}
-                  optional: true
+              {{- include "ignite.secretKeyRef" (dict "existing" .Values.ssl.existingSecret.name "key" .Values.ssl.existingSecret.keys.ksPass "default" "ignite-ssl-ks-pass" "suffix" "ssl" "context" $) | nindent 14 }}
             - name: IGNITE_SSL_TS_PASS
-              valueFrom:
-                secretKeyRef:
-                  {{- if .Values.ssl.existingSecret.name }}
-                  name: {{ .Values.ssl.existingSecret.name }}
-                  key: {{ default "ignite-ssl-ts-pass" .Values.ssl.existingSecret.keys.tsPass }}
-                  {{- else }}
-                  name: {{ include "ignite.fullname" . }}-ssl
-                  key: ignite-ssl-ts-pass
-                  {{- end }}
-                  optional: true
-            #endregion
+              {{- include "ignite.secretKeyRef" (dict "existing" .Values.ssl.existingSecret.name "key" .Values.ssl.existingSecret.keys.tsPass "default" "ignite-ssl-ts-pass" "suffix" "ssl" "context" $) | nindent 14 }}
             {{- range $name, $value := .Values.env }}
             {{- if and (ne $name "EXTRA_JVM_OPTS") (ne $name "EXTRA_OPTION_LIBS") }}
             - name: {{ $name | quote }}
@@ -190,6 +170,12 @@ spec:
             - secretRef:
                 name: {{ .Values.extraEnvVarsSecret }}
             {{- end }}
+          {{- end }}
+          image: {{ include "ignite.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if .Values.containerSecurityContext.enabled }}
+          securityContext:
+            {{- toYaml (omit .Values.containerSecurityContext "enabled") | nindent 12 }}
           {{- end }}
           ports:
             - name: jdbc
@@ -232,17 +218,22 @@ spec:
             - mountPath: /opt/ignite/apache-ignite/work
               name: work
             {{- if .Values.persistence.enabled }}
-            - mountPath: "/storage"
+            - mountPath: /storage
               name: storage
-            - mountPath: "/wal"
+            - mountPath: /wal
               name: wal
             {{- end }}
-            - name: config-volume
-              mountPath: /opt/ignite/apache-ignite/config/ignite-config.xml
+            - mountPath: /opt/ignite/apache-ignite/config/ignite-config.xml
+              name: config-map-vol
               subPath: ignite-config.xml
-            - name: config-volume
-              mountPath: /opt/ignite/apache-ignite/config/log4j2-config.xml
+            - mountPath: /opt/ignite/apache-ignite/config/log4j2-config.xml
+              name: config-map-vol
               subPath: log4j2-config.xml
+            {{- if .Values.ssl.storesSecret.name }}
+            - mountPath: /certs
+              name: certs
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -251,9 +242,14 @@ spec:
           emptyDir: { }
         - name: work
           emptyDir: { }
-        - name: config-volume
+        - name: config-map-vol
           configMap:
             name: {{ include "ignite.fullname" . }}
+        {{- if .Values.ssl.storesSecret.name }}
+        - name: certs
+          secret:
+            secretName: {{ .Values.ssl.storesSecret.name }}
+        {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -287,7 +283,7 @@ spec:
         {{- end }}
       spec:
         accessModes:
-        {{- toYaml .Values.persistence.storageVolume.accessModes | nindent 10 }}
+          {{- toYaml .Values.persistence.storageVolume.accessModes | nindent 10 }}
         {{- if .Values.persistence.storageVolume.storageClass }}
         storageClassName: {{ .Values.persistence.storageVolume.storageClass }}
         {{- end }}
@@ -306,7 +302,7 @@ spec:
         {{- end }}
       spec:
         accessModes:
-        {{- toYaml .Values.persistence.walVolume.accessModes | nindent 10 }}
+          {{- toYaml .Values.persistence.walVolume.accessModes | nindent 10 }}
         {{- if .Values.persistence.walVolume.storageClass }}
         storageClassName: {{ .Values.persistence.walVolume.storageClass }}
         {{- end }}

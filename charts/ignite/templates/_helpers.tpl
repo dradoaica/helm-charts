@@ -43,7 +43,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 Fail early on values from an older chart (included by the labels, which every template renders first)
 */}}
 {{- define "ignite.checkValues" -}}
-{{- if not (and (hasKey .Values "logging") (hasKey .Values.autoscaling "scaleUp")) -}}
+{{- if not (hasKey .Values.networkPolicy "restrictEgress") -}}
 {{- fail "The values miss settings of this chart version (e.g., reused from an older release by helm upgrade --reuse-values): upgrade with --reset-then-reuse-values instead" -}}
 {{- end -}}
 {{- end -}}
@@ -100,6 +100,24 @@ the Kubernetes IP finder does not take it for a node)
 app.kubernetes.io/name: {{ include "ignite.name" . }}-activate
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: cluster-activate
+{{- end -}}
+
+{{/*
+Validate the values
+*/}}
+{{- define "ignite.validate" -}}
+{{- if .Values.memoryConfiguration -}}
+{{- fail "memoryConfiguration is not supported, as Ignite 2.19 removed MemoryConfiguration (configure the data regions in dataStorage.extraConfiguration)" -}}
+{{- end -}}
+{{- if (.Values.tracing).enabled -}}
+{{- fail "tracing.enabled is not supported, as Ignite 2.19 removed its OpenCensus tracing" -}}
+{{- end -}}
+{{- if and .Values.authentication.enabled (not .Values.persistence.enabled) -}}
+{{- fail "authentication.enabled requires persistence.enabled (Ignite keeps the users in its persistent metastorage)" -}}
+{{- end -}}
+{{- if and .Values.ssl.clientConnector.enabled (not .Values.ssl.enabled) -}}
+{{- fail "ssl.clientConnector.enabled requires ssl.enabled (the client connector uses the stores of the nodes); without it, clients would connect without encryption" -}}
+{{- end -}}
 {{- end -}}
 
 {{/*
@@ -196,4 +214,22 @@ ServiceAccount annotations
 {{- if gt (len $annotations) 0 }}
     {{- $annotations | toYaml -}}
 {{- end }}
+{{- end -}}
+
+{{/*
+A password from an existing Secret or the chart-managed Secret <fullname>-<suffix> (optional, unless required is true)
+*/}}
+{{- define "ignite.secretKeyRef" -}}
+valueFrom:
+  secretKeyRef:
+    {{- if .existing }}
+    name: {{ .existing }}
+    key: {{ default .default .key }}
+    {{- else }}
+    name: {{ include "ignite.fullname" .context }}-{{ .suffix }}
+    key: {{ .default }}
+    {{- end }}
+    {{- if not .required }}
+    optional: true
+    {{- end }}
 {{- end -}}

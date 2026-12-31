@@ -13,7 +13,17 @@
 
 {{ template "chart.requirementsSection" . }}
 
-## Upgrading
+## Configuration
+
+The chart passes the settings of the server as environment variables: the values below set most of them, and `env` takes
+the [others](https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/configuration.md). Values such as
+`cacheConfiguration` or `sqlConfiguration` take Spring beans, rendered into a ConfigMap.
+
+The server activates the cluster and sets `authentication.igniteUserPassword` itself. With persistence, set
+`env.ACTIVATION_MIN_SERVER_NODES` to `replicaCount`
+([Kubernetes](https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/kubernetes.md)).
+
+## Upgrading from 2.18.x
 
 See [docs/upgrading.md](https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/upgrading.md). Upgrade with
 `--reset-then-reuse-values` (not `--reuse-values`, which keeps the old defaults and misses the new settings; the chart

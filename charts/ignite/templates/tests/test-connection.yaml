@@ -41,7 +41,7 @@ spec:
           echo "Testing $url..."
           # The Service may take a moment to route to the pods that just became ready
           for attempt in $(seq 1 12); do
-            if wget --spider --timeout=10 "$url"; then
+            if wget --spider --timeout=5 "$url"; then
               echo "Connection test PASSED"
               exit 0
             fi

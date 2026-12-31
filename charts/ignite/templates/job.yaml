@@ -196,28 +196,11 @@ spec:
           resources:
             {{- toYaml .Values.activationJob.resources | nindent 12 }}
           env:
+            # Required in a Secret that the chart does not manage: without it, the ignite user would silently keep its default password
             - name: IGNITE_USER_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  {{- if .Values.authentication.existingSecret.name }}
-                  name: {{ .Values.authentication.existingSecret.name }}
-                  key: {{ default "ignite-user-password" .Values.authentication.existingSecret.key }}
-                  {{- else }}
-                  name: {{ include "ignite.fullname" . }}-auth
-                  key: ignite-user-password
-                  {{- end }}
-                  optional: true
+              {{- include "ignite.secretKeyRef" (dict "existing" .Values.authentication.existingSecret.name "key" .Values.authentication.existingSecret.key "default" "ignite-user-password" "suffix" "auth" "required" (and .Values.authentication.enabled (or .Values.authentication.existingSecret.name (eq false .Values.authentication.manageSecret))) "context" $) | nindent 14 }}
             - name: IGNITE_USER_PREVIOUS_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  {{- if .Values.authentication.existingSecret.name }}
-                  name: {{ .Values.authentication.existingSecret.name }}
-                  key: {{ default "ignite-user-previous-password" .Values.authentication.existingSecret.previousKey }}
-                  {{- else }}
-                  name: {{ include "ignite.fullname" . }}-auth
-                  key: ignite-user-previous-password
-                  {{- end }}
-                  optional: true
+              {{- include "ignite.secretKeyRef" (dict "existing" .Values.authentication.existingSecret.name "key" .Values.authentication.existingSecret.previousKey "default" "ignite-user-previous-password" "suffix" "auth" "context" $) | nindent 14 }}
       restartPolicy: Never
       {{- with .Values.nodeSelector }}
       nodeSelector:

@@ -20,7 +20,17 @@ Apache Ignite 2 embedded in an ASP.NET Core server with auto-discovery clusterin
 
 Kubernetes: `>= 1.26.0`
 
-## Upgrading
+## Configuration
+
+The chart passes the settings of the server as environment variables: the values below set most of them, and `env` takes
+the [others](https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/configuration.md). Values such as
+`cacheConfiguration` or `sqlConfiguration` take Spring beans, rendered into a ConfigMap.
+
+The server activates the cluster and sets `authentication.igniteUserPassword` itself. With persistence, set
+`env.ACTIVATION_MIN_SERVER_NODES` to `replicaCount`
+([Kubernetes](https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/kubernetes.md)).
+
+## Upgrading from 2.18.x
 
 See [docs/upgrading.md](https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/upgrading.md). Upgrade with
 `--reset-then-reuse-values` (not `--reuse-values`, which keeps the old defaults and misses the new settings; the chart
@@ -52,19 +62,20 @@ change the Ignite minor version.
 | autoscaling.targetCPUUtilizationPercentage | int | `80` | Target CPU utilization percentage |
 | binaryConfiguration | string | `""` | Binary configuration |
 | cacheConfiguration | string | `""` | Cache configuration |
+| cacheKeyConfiguration | string | `""` | Cache key configuration |
 | collisionSpi | string | `""` | Collision SPI |
-| container.ports | object | `{"management":9464,"rest":8080,"restTcp":11211,"spiCommunication":47100,"spiDiscovery":47500,"thinClients":10800}` | Container ports used by the Pod spec, the NetworkPolicy and as Service targetPort values. Only management is passed to the server; the others must be the ports it listens on, so change them only with an env.CONFIG_FILE that does too |
+| container.ports | object | `{"jdbc":11211,"management":9464,"rest":8080,"spiCommunication":47100,"spiDiscovery":47500,"sql":10800}` | Container ports used by the Pod spec, the NetworkPolicy and as Service targetPort values. Only management is passed to the server; the others must be the ports it listens on, so change them only with an env.CONFIG_FILE that does too |
+| container.ports.jdbc | int | `11211` | TCP binary protocol of the REST connector (only with rest.enabled) |
 | container.ports.management | int | `9464` | Health checks and /metrics |
 | container.ports.rest | int | `8080` | REST API (only with rest.enabled) |
-| container.ports.restTcp | int | `11211` | TCP binary protocol (only with rest.enabled) |
-| container.ports.thinClients | int | `10800` | Thin clients, JDBC, ODBC and the control utility (client connector) |
+| container.ports.sql | int | `10800` | Thin clients, JDBC, ODBC and the control utility (client connector) |
 | containerSecurityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"enabled":true,"privileged":false,"readOnlyRootFilesystem":true,"runAsGroup":1001,"runAsNonRoot":true,"runAsUser":1001,"seccompProfile":{"type":"RuntimeDefault"}}` | Container security context configuration |
 | containerSecurityContext.enabled | bool | `true` | Enable container security context |
 | dataStorage | object | `{"pageEvictionMode":"RANDOM_2_LRU","walCompactionEnabled":true,"walMode":"LOG_ONLY"}` | Data storage configuration |
 | dataStorage.pageEvictionMode | string | `"RANDOM_2_LRU"` | Off-heap eviction policy for in-memory mode (DISABLED, RANDOM_LRU or RANDOM_2_LRU; ignored with persistence) |
 | dataStorage.walCompactionEnabled | bool | `true` | Compact the WAL archive |
 | dataStorage.walMode | string | `"LOG_ONLY"` | WAL mode (FSYNC, LOG_ONLY, BACKGROUND or NONE) |
-| deploymentSpi | string | `""` | Deployment SPI |
+| deploymentSpi | string | `""` | Deployment SPI (deprecated since Ignite 2.19) |
 | env | object | `{"ACTIVATION_MIN_SERVER_NODES":1,"BASELINE_AUTO_ADJUST_TIMEOUT_IN_SECONDS":"","EXTRA_CLASSPATH":"","EXTRA_JVM_OPTS":"","GRACEFUL_STOP_TIMEOUT_IN_SECONDS":240,"METRICS_EXPIRE_TIME_IN_HOURS":24,"METRICS_LOG_FREQUENCY_IN_MINUTES":5,"METRICS_UPDATE_FREQUENCY_IN_SECONDS":60,"READY_WHEN_REBALANCED":true,"REBALANCE_READINESS_MAX_WAIT_IN_SECONDS":600,"SHUTDOWN_TIMEOUT_IN_SECONDS":270}` | Other server settings (see https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/configuration.md); the ones set by the values above cannot be set here |
 | env.ACTIVATION_MIN_SERVER_NODES | int | `1` | Server nodes a new persistent cluster waits for before activating (set it to replicaCount) |
 | env.BASELINE_AUTO_ADJUST_TIMEOUT_IN_SECONDS | string | `""` | Seconds the baseline waits for a stable topology before following it (defaults to 300 with persistence and 30 without when empty) |
@@ -94,7 +105,7 @@ change the Ignite minor version.
 | image.tag | string | `""` | Main container image tag (defaults to appVersion when empty) |
 | ingress.annotations | object | `{}` | Additional annotations for the Ingress |
 | ingress.className | string | `""` | IngressClass that will be used to implement the Ingress |
-| ingress.create | bool | `false` | Create an Ingress for the REST API (requires rest.enabled; unencrypted - not for untrusted networks, least of all with an image on Ignite 2.18, whose Jetty 11 has no public fix for an HTTP request smuggling flaw) |
+| ingress.create | bool | `false` | Create an Ingress for the REST API (requires rest.enabled; unencrypted - not for untrusted networks) |
 | ingress.hosts | list | `[{"host":"ignite.local","paths":[{"path":"/","pathType":"Prefix","port":8080}]}]` | List of Ingress hosts with path configuration |
 | ingress.tls | list | `[]` | TLS configuration for Ingress |
 | labels | object | `{}` | Additional labels to add to all resources |
@@ -157,10 +168,11 @@ change the Ignite minor version.
 | resources | object | `{"limits":{"cpu":"2","memory":"5Gi"},"requests":{"cpu":"2","memory":"5Gi"}}` | Main container requests/limits with guaranteed QoS (requests = limits)  memory calculation: onHeapMB (JVM Heap max size)   + maxMetaspaceSizeMB (JVM Metaspace max size)   + reservedCodeCacheSizeMB (JVM ReservedCodeCache size)   + offHeapMB (default region max size; data + indexes (basic use cases will add a 30% increase on top of data))   + MIN(256MB, offHeapMB) (offHeapMB < 1 GB)     || offHeapMB/4 (offHeapMB between 1 GB and 8 GB)     || 2GB (offHeapMB > 8 GB)       (default region checkpointing buffer size)   + 100MB (sysMemPlc region max size)   + 100MB (metastoreMemPlc region max size)   + 100MB (TxLog region max size)   + 100MB (volatileDsMemPlc region max size)   + ~512MB (other overheads; e.g., thread stacks, GC, symbols, etc.) |
 | rest.enabled | bool | `false` | Start the REST API and the TCP binary protocol (both unencrypted) |
 | revisionHistoryLimit | int | `10` | Number of old StatefulSet revisions (ControllerRevisions) to retain |
-| service.ports | object | `{"management":9464,"rest":8080,"restTcp":11211,"spiCommunication":47100,"spiDiscovery":47500,"thinClients":10800}` | Service ports used by the Service spec. targetPort fields reference container.ports.* (spiCommunication and spiDiscovery are on the headless Service only) |
+| service.ports | object | `{"jdbc":11211,"management":9464,"rest":8080,"spiCommunication":47100,"spiDiscovery":47500,"sql":10800}` | Service ports used by the Service spec. targetPort fields reference container.ports.* (spiCommunication and spiDiscovery are on the headless Service only) |
 | serviceAccount.annotations | object | `{}` | Additional annotations to add to ServiceAccount |
 | serviceAccount.create | bool | `true` | Create a dedicated ServiceAccount |
 | serviceAccount.name | string | `""` | Name for the ServiceAccount (autogenerated when empty) |
+| serviceConfiguration | string | `""` | Service configuration |
 | sqlConfiguration | string | `""` | SQL configuration (a SqlConfiguration bean, e.g., to keep H2 as the default engine: since Ignite 2.19, SQL runs on Calcite, which refuses SQL that only H2 knows, e.g., MERGE INTO ... VALUES, and rounds fractions written to DECIMAL columns declared without a scale; see docs/upgrading.md of AspNetCore.Ignite. sqlSchemas and sqlQueryHistorySize apply on top of it) |
 | sqlQueryHistorySize | int | `0` | Number of SQL queries each node keeps in its history (defaults to 0, as a node that applies a new ignite password would keep it there until restart, readable by every SQL user; empty uses Ignite's default) |
 | sqlSchemas | list | `[]` | SQL schemas created on start |

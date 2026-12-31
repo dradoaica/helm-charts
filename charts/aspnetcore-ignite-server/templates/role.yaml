@@ -20,4 +20,3 @@ rules:
       - list
       - watch
 {{- end }}
-

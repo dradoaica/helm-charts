@@ -18,22 +18,28 @@ spec:
   ports:
     - name: jdbc
       port: {{ .Values.service.ports.jdbc }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.jdbc }}
     - name: spi-comm
       port: {{ .Values.service.ports.spiCommunication }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.spiCommunication }}
     - name: spi-discovery
       port: {{ .Values.service.ports.spiDiscovery }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.spiDiscovery }}
     - name: sql
       port: {{ .Values.service.ports.sql }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.sql }}
     - name: rest
       port: {{ .Values.service.ports.rest }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.rest }}
     {{- if .Values.metrics.enabled }}
     - name: metrics
       port: {{ .Values.service.ports.metrics }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.metrics }}
     {{- end }}
   selector:

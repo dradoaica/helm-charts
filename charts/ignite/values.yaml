@@ -49,10 +49,6 @@ image:
   # -- Main container image pull policy
   pullPolicy: IfNotPresent
 
-# -- Apache Ignite version of the image (defaults to image.tag; required when the tag does not start with it, e.g.,
-# latest), used to refuse rolling upgrades across Ignite minor versions
-igniteVersion: ""
-
 serviceAccount:
   # -- Create a dedicated ServiceAccount
   create: true
@@ -78,8 +74,7 @@ updateStrategy:
     partition: 0
 
 # -- Seconds a started pod must stay ready before the next one starts or restarts (Ignite's readiness probe does not
-# wait
-# for rebalancing; raise it for large data sets)
+# wait for rebalancing; raise it for large data sets)
 minReadySeconds: 60
 
 # -- Pod priority class name
@@ -96,6 +91,8 @@ podSecurityContext:
   runAsGroup: 1001
   runAsNonRoot: true
   fsGroup: 1001
+  # -- Change the volumes ownership only when their root does not match (faster mounts for large volumes)
+  fsGroupChangePolicy: OnRootMismatch
 
 # -- Container security context configuration
 containerSecurityContext:
@@ -106,8 +103,7 @@ containerSecurityContext:
   runAsNonRoot: true
   privileged: false
   # The chart mounts writable emptyDir volumes for /tmp and the work directory (set it to false for EXTERNAL_LIBS in
-  # env,
-  # which the image downloads into its libs directory)
+  # env, which the image downloads into its libs directory)
   readOnlyRootFilesystem: true
   allowPrivilegeEscalation: false
   capabilities:
@@ -302,7 +298,7 @@ networkPolicy:
           protocol: TCP
 
 podDisruptionBudget:
-  # -- Create a PodDisruptionBudget (only with more than one replica)
+  # -- Create a PodDisruptionBudget (only with more than one replica, or with autoscaling.create)
   create: true
   # -- Minimum number of pods that must be available during disruptions (if set, used instead of maxUnavailable)
   minAvailable: ""
@@ -313,8 +309,8 @@ podDisruptionBudget:
 # adjusted automatically, so new pods hold no data until added to it (control.sh --baseline add).
 #  - Every added node triggers rebalancing, which loads the other nodes: keep the scale-up steps small and far apart.
 #  - CPU is the only target (the JVM pre-touches its heap, so the memory utilization stays high whatever the load).
-#  - Every `helm upgrade` resets the StatefulSet replicas to `replicaCount`: raise it to the current number of pods
-#    first.
+#  - `helm upgrade` keeps the pods it added. Tools that only render the chart (e.g., Argo CD) cannot look them up and
+#    reset the replicas to `replicaCount`: ignore the replicas there, or raise `replicaCount` first.
 # Scale down manually via `replicaCount`, with the autoscaler off, one node at a time, and only with backups configured.
 autoscaling:
   # -- Create a HorizontalPodAutoscaler that only scales up, only without persistence.enabled - see the values.yaml
@@ -335,7 +331,7 @@ autoscaling:
         periodSeconds: 600
 
 ingress:
-  # -- Create an Ingress for external HTTP access to REST API
+  # -- Create an Ingress for the REST API (unencrypted - not for untrusted networks)
   create: false
   # -- IngressClass that will be used to implement the Ingress
   className: ""
@@ -354,6 +350,10 @@ ingress:
 # App specific
 # -- Number of pods
 replicaCount: 1
+
+# -- Apache Ignite version of the image (defaults to image.tag; required when the tag does not start with it, e.g.,
+# latest), used to refuse rolling upgrades across Ignite minor versions
+igniteVersion: ""
 
 memory:
   # -- On-heap memory limit in MB (the JVM heap; -Xms and -Xmx). If not set, defaults to 1024
@@ -380,13 +380,15 @@ authentication:
   igniteUserPassword: ""
   # -- Current password of the ignite user, when rotating it to igniteUserPassword
   igniteUserPreviousPassword: ""
-  # -- When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified
+  # -- When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified;
+  # when false, the activation job waits for a Secret `<fullname>-auth` created outside the chart (igniteUserPassword is
+  # not used)
   manageSecret: true
   # -- Use an existing Secret for the ignite user password instead of a chart-managed Secret
   existingSecret:
     # -- Name of the existing Secret containing the ignite user password
     name: ""
-    # -- Key in the existing Secret that holds the password (defaults to 'ignite-user-password')
+    # -- Key in the existing Secret that holds the password (defaults to 'ignite-user-password'; required)
     key: ""
     # -- Key in the existing Secret that holds the previous password (defaults to 'ignite-user-previous-password';
     # optional)
@@ -440,6 +442,10 @@ clientConnector:
 dataStorage:
   # -- Off-heap eviction policy for in-memory mode (DISABLED, RANDOM_LRU or RANDOM_2_LRU; ignored with persistence)
   pageEvictionMode: ""
+  # -- WAL mode (FSYNC, LOG_ONLY, BACKGROUND or NONE)
+  walMode: LOG_ONLY
+  # -- Compact the WAL archive
+  walCompactionEnabled: true
   # -- Extra configuration for org.apache.ignite.configuration.DataStorageConfiguration bean
   extraConfiguration: |-
 
@@ -455,6 +461,9 @@ serviceConfiguration: |-
 # README.md)
 sqlConfiguration: |-
 
+# -- SQL schemas created on start (ignored with sqlConfiguration)
+sqlSchemas: [ ]
+
 # -- Number of SQL queries each node keeps in its history (defaults to 0, as the node that ran the activation job's
 # ALTER USER would keep the new password there until restart, readable by every SQL user; empty uses Ignite's default;
 # ignored with sqlConfiguration)
@@ -465,8 +474,7 @@ transactionConfiguration: |-
 
 # -- SSL configuration
 ssl:
-  # -- Enable SSL (between nodes). Mount the stores with extraVolumes and extraVolumeMounts; renewed ones are loaded
-  # without a restart (see SSL certificates in README.md)
+  # -- Enable SSL (between nodes). Renewed stores are loaded without a restart (see SSL certificates in README.md)
   enabled: false
   # -- Key manager algorithm that will be used to create a key manager
   keyAlgorithm: SunX509
@@ -483,13 +491,21 @@ ssl:
   # -- Trust store type
   trustStoreType: JKS
   # -- Protocol
-  protocol: TLSv1.2
+  protocol: TLS
   # -- SSL client connector configuration
   clientConnector:
     # -- Enable SSL for the client connector (thin clients, JDBC, ODBC); requires ssl.enabled
     enabled: false
     # -- Client authentication for the client connector
     clientAuth: false
+  # -- A Secret with the key store and trust store (e.g., from cert-manager), mounted at /certs
+  storesSecret:
+    # -- Name of the Secret
+    name: ""
+    # -- Key of the key store in the Secret
+    keyStoreKey: keystore.p12
+    # -- Key of the trust store in the Secret
+    trustStoreKey: truststore.p12
   # -- When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified
   manageSecret: true
   # -- Use an existing Secret for SSL keystore/truststore passphrases instead of a chart-managed Secret

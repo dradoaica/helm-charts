@@ -6,7 +6,7 @@ APP VERSION: {{ .Chart.AppVersion }}
 
 A node is ready only once it holds its data after starting, so give `helm upgrade --wait` a longer --timeout.
 
-Thin clients and JDBC:  {{ include "aspnetcore-ignite-server.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.ports.thinClients }}
+Thin clients and JDBC:  {{ include "aspnetcore-ignite-server.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.ports.sql }}
 Health and metrics:     http://{{ include "aspnetcore-ignite-server.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.ports.management }}/health/readiness, /metrics
 {{- if .Values.rest.enabled }}
 REST API (unencrypted): http://{{ include "aspnetcore-ignite-server.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.ports.rest }}/ignite?cmd=version
@@ -39,4 +39,3 @@ WARNING: env.ACTIVATION_MIN_SERVER_NODES above 1 needs podManagementPolicy Paral
 WARNING: env.ACTIVATION_MIN_SERVER_NODES ({{ int .Values.env.ACTIVATION_MIN_SERVER_NODES }}) is below replicaCount ({{ int .Values.replicaCount }}): after a full stop, the first pods
 back activate the cluster, and data of the other pods may be unreadable until they return. Set it to replicaCount.
 {{- end }}
-

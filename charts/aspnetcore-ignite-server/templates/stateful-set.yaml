@@ -1,15 +1,3 @@
-{{- /* The server refuses to start without the client certificate of its own loopback client (password change) */}}
-{{- $fromStoresSecret := not (empty .Values.ssl.storesSecret.name) }}
-{{- with .Values.ssl.clientConnector }}
-{{- if and .enabled .clientAuth (not (ternary $.Values.ssl.storesSecret.clientCertificateKey .clientCertificatePath $fromStoresSecret)) }}
-{{- fail (printf "ssl.clientConnector.clientAuth requires the client certificate (PKCS12) of the server's own client: set %s, or ssl.clientConnector.clientAuth=false" (ternary "ssl.storesSecret.clientCertificateKey (e.g., keystore.p12)" "ssl.clientConnector.clientCertificatePath" $fromStoresSecret)) }}
-{{- end }}
-{{- end }}
-{{- /* Kubernetes kills a pod still stopping after its grace period: the node would not stop cleanly */}}
-{{- $shutdownTimeout := int (default 30 .Values.env.SHUTDOWN_TIMEOUT_IN_SECONDS) }}
-{{- if le (int .Values.terminationGracePeriodSeconds) $shutdownTimeout }}
-{{- fail (printf "terminationGracePeriodSeconds (%d) must be above env.SHUTDOWN_TIMEOUT_IN_SECONDS (%d), the time the server may take to stop" (int .Values.terminationGracePeriodSeconds) $shutdownTimeout) }}
-{{- end }}
 {{- /* Nodes of different Ignite minor versions cannot form one cluster (2.19 nodes do not even recognize 2.18 ones), so
   replacing the running pods one by one would start a second cluster beside the first */}}
 {{- $statefulSet := lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-cluster" (include "aspnetcore-ignite-server.fullname" .)) }}
@@ -25,7 +13,7 @@
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if and $running $target (ne $running $target) }}
+{{- if and $running (ne $running $target) }}
 {{- fail (printf "The cluster runs Ignite %s, whose nodes cannot form a cluster with Ignite %s nodes. Stop it first (deactivate it with control.sh --set-state INACTIVE when persistent, then scale the StatefulSet %s to 0) and upgrade again" $running $target $statefulSet.metadata.name) }}
 {{- end }}
 {{- end }}
@@ -71,21 +59,20 @@ spec:
       labels:
         {{- include "aspnetcore-ignite-server.podLabels" . | nindent 8 }}
       annotations:
-        # kubectl exec and logs use the node, also with extraContainers
         kubectl.kubernetes.io/default-container: ignite-node
-        # Rollout on secret reference changes
-        creds/aspnetcore-ignite-server-auth: {{ (default (printf "%s-auth" (include "aspnetcore-ignite-server.fullname" .)) .Values.authentication.existingSecret.name) | quote }}
-        creds/aspnetcore-ignite-server-ssl: {{ (default (printf "%s-ssl" (include "aspnetcore-ignite-server.fullname" .)) .Values.ssl.existingSecret.name) | quote }}
-        checksum/secrets: {{ print (include (print $.Template.BasePath "/secret-auth.yaml") .) (include (print $.Template.BasePath "/secret-ssl.yaml") .) | sha256sum }}
         checksum/config: {{ include (print $.Template.BasePath "/config-map.yaml") . | sha256sum }}
+        # Rollout on secret reference changes
+        creds/ignite-auth-secret: {{ (default (printf "%s-auth" (include "aspnetcore-ignite-server.fullname" .)) .Values.authentication.existingSecret.name) | quote }}
+        creds/ignite-ssl-secret: {{ (default (printf "%s-ssl" (include "aspnetcore-ignite-server.fullname" .)) .Values.ssl.existingSecret.name) | quote }}
+        checksum/secrets: {{ print (include (print $.Template.BasePath "/secret-auth.yaml") .) (include (print $.Template.BasePath "/secret-ssl.yaml") .) | sha256sum }}
         {{- if .Values.metrics.enabled }}
         prometheus.io/scrape: "true"
         prometheus.io/port: {{ .Values.container.ports.management | quote }}
         prometheus.io/path: /metrics
         {{- end }}
-      {{- with (include "aspnetcore-ignite-server.podAnnotations" .) }}
+        {{- with (include "aspnetcore-ignite-server.podAnnotations" .) }}
         {{- . | nindent 8 }}
-      {{- end }}
+        {{- end }}
     spec:
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       serviceAccountName: {{ include "aspnetcore-ignite-server.serviceAccountName" . }}
@@ -173,24 +160,24 @@ spec:
             {{- toYaml (omit .Values.containerSecurityContext "enabled") | nindent 12 }}
           {{- end }}
           ports:
-            - name: thin-clients
-              containerPort: {{ .Values.container.ports.thinClients }}
-              protocol: TCP
             - name: spi-comm
               containerPort: {{ .Values.container.ports.spiCommunication }}
               protocol: TCP
             - name: spi-discovery
               containerPort: {{ .Values.container.ports.spiDiscovery }}
               protocol: TCP
+            - name: sql
+              containerPort: {{ .Values.container.ports.sql }}
+              protocol: TCP
             - name: management
               containerPort: {{ .Values.container.ports.management }}
               protocol: TCP
             {{- if .Values.rest.enabled }}
+            - name: jdbc
+              containerPort: {{ .Values.container.ports.jdbc }}
+              protocol: TCP
             - name: rest
               containerPort: {{ .Values.container.ports.rest }}
-              protocol: TCP
-            - name: rest-tcp
-              containerPort: {{ .Values.container.ports.restTcp }}
               protocol: TCP
             {{- end }}
           {{- if .Values.startupProbe.enabled }}
@@ -209,7 +196,7 @@ spec:
             - mountPath: /tmp
               name: tmp
             - mountPath: /app/config-extra
-              name: config-extra
+              name: config-map-vol
               readOnly: true
             - mountPath: /app/work
               name: {{ ternary .Values.persistence.storageVolume.claimName "work" .Values.persistence.enabled }}
@@ -228,7 +215,7 @@ spec:
       volumes:
         - name: tmp
           emptyDir: { }
-        - name: config-extra
+        - name: config-map-vol
           configMap:
             name: {{ include "aspnetcore-ignite-server.fullname" . }}
         {{- if not .Values.persistence.enabled }}

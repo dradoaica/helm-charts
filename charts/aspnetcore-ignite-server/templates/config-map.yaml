@@ -1,3 +1,4 @@
+{{- include "aspnetcore-ignite-server.validate" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -14,7 +15,8 @@ data:
     {{ .Values.extraBeans | nindent 4 }}
     {{- end }}
   spring-extra-properties.xml: |
-    {{- range $section := list "userAttributes" "binaryConfiguration" "cacheConfiguration" "executorConfiguration" "sqlConfiguration" "transactionConfiguration" "collisionSpi" "deploymentSpi" "failoverSpi" "loadBalancingSpi" }}
+    {{- /* not encryptionSpi, unlike the ignite chart: Ignite.NET replaces it with the one that does not encrypt */}}
+    {{- range $section := list "userAttributes" "binaryConfiguration" "cacheConfiguration" "cacheKeyConfiguration" "executorConfiguration" "serviceConfiguration" "sqlConfiguration" "transactionConfiguration" "collisionSpi" "deploymentSpi" "failoverSpi" "loadBalancingSpi" }}
     {{- with (get $.Values $section) }}
     <property name="{{ $section }}">
         {{- . | nindent 8 }}

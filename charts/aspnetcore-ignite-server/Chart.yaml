@@ -26,4 +26,4 @@ kubeVersion: ">= 1.26.0"
 annotations:
   # The Apache Ignite version of the image (appVersion is the server's version), used to refuse rolling upgrades across
   # Ignite minor versions
-  ignite.apache.org/version: "2.18.0"
+  ignite.apache.org/version: "2.19.0"

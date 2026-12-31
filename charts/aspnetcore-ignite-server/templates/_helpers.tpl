@@ -43,8 +43,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 Fail early on values from an older chart (included by the labels, which every template renders first)
 */}}
 {{- define "aspnetcore-ignite-server.checkValues" -}}
-{{- if not (hasKey .Values.autoscaling "scaleUp") -}}
+{{- if not (hasKey .Values.networkPolicy "restrictEgress") -}}
 {{- fail "The values miss settings of this chart version (e.g., reused from an older release by helm upgrade --reuse-values): upgrade with --reset-then-reuse-values instead" -}}
+{{- end -}}
+{{- range $section := list "container" "service" -}}
+{{- range $old, $new := dict "thinClients" "sql" "restTcp" "jdbc" -}}
+{{- if hasKey (get $.Values $section).ports $old -}}
+{{- fail (printf "%s.ports.%s was renamed: set %s.ports.%s instead" $section $old $section $new) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 
@@ -90,6 +97,24 @@ app.kubernetes.io/component: test
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
+
+{{/*
+Validate the values
+*/}}
+{{- define "aspnetcore-ignite-server.validate" -}}
+{{- /* The server refuses to start without the client certificate of its own loopback client (password change) */ -}}
+{{- $fromStoresSecret := not (empty .Values.ssl.storesSecret.name) -}}
+{{- with .Values.ssl.clientConnector -}}
+{{- if and .enabled .clientAuth (not (ternary $.Values.ssl.storesSecret.clientCertificateKey .clientCertificatePath $fromStoresSecret)) -}}
+{{- fail (printf "ssl.clientConnector.clientAuth requires the client certificate (PKCS12) of the server's own client: set %s, or ssl.clientConnector.clientAuth=false" (ternary "ssl.storesSecret.clientCertificateKey (e.g., keystore.p12)" "ssl.clientConnector.clientCertificatePath" $fromStoresSecret)) -}}
+{{- end -}}
+{{- end -}}
+{{- /* Kubernetes kills a pod still stopping after its grace period: the node would not stop cleanly */ -}}
+{{- $shutdownTimeout := int (default 30 .Values.env.SHUTDOWN_TIMEOUT_IN_SECONDS) -}}
+{{- if le (int .Values.terminationGracePeriodSeconds) $shutdownTimeout -}}
+{{- fail (printf "terminationGracePeriodSeconds (%d) must be above env.SHUTDOWN_TIMEOUT_IN_SECONDS (%d), the time the server may take to stop" (int .Values.terminationGracePeriodSeconds) $shutdownTimeout) -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

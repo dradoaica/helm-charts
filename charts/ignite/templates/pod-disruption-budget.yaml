@@ -1,4 +1,4 @@
-{{- if and .Values.podDisruptionBudget.create (gt (int .Values.replicaCount) 1) }}
+{{- if and .Values.podDisruptionBudget.create (or .Values.autoscaling.create (gt (int .Values.replicaCount) 1)) }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -25,4 +25,3 @@ spec:
   maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
   {{- end }}
 {{- end }}
-

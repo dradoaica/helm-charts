@@ -20,6 +20,61 @@ Apache Ignite is a distributed database for high-performance computing with in-m
 
 Kubernetes: `>= 1.26.0`
 
+## Configuration
+
+The chart renders the node configuration (Spring XML) into a ConfigMap. Values such as `cacheConfiguration`,
+`sqlConfiguration` or `communicationSpi` take Spring beans, and `dataStorage.extraConfiguration` and
+`clientConnector.extraConfiguration` add properties to the chart's beans.
+
+With persistence, the activation job (a post-install and post-upgrade hook) activates the cluster and sets
+`authentication.igniteUserPassword`, on later upgrades too when it differs. It authenticates with the new, the previous
+(`authentication.igniteUserPreviousPassword`) or the default password, so set the previous one when the current password
+is neither of the others.
+
+### Tables without backups
+
+A table created without `backups` (Ignite's default is 0) has one copy of its data. With persistence, a rolling restart
+(most `helm upgrade` runs) makes its partitions lost: the data is still on disk, but reads and writes fail (e.g.,
+"cache partition has been lost", or "Failed to reserve partition for query execution" on Calcite) until the partitions
+are reset. While a node is down, queries on Calcite, the default engine of Ignite 2.19, return only the rows of the
+other nodes, without an error. Create tables with backups (`WITH "backups=1"`), or, once every pod is ready again, list
+the affected caches with SQL:
+
+```sql
+SELECT DISTINCT G.CACHE_GROUP_NAME FROM SYS.PARTITION_STATES P
+JOIN SYS.CACHE_GROUPS G ON G.CACHE_GROUP_ID = P.CACHE_GROUP_ID WHERE P.STATE = 'LOST'
+```
+
+and reset them (the cache of table `T` is `SQL_PUBLIC_T`):
+
+```shell
+kubectl exec -it <release>-ignite-cluster-0 -- /opt/ignite/apache-ignite/bin/control.sh --user ignite \
+  --cache reset_lost_partitions <cache>,<cache>
+```
+
+Reset them only once every node is back, as the only copy of their data may be on the missing one. A clean stop of the
+whole cluster (deactivated, then scaled to 0) does not lose partitions.
+
+### SSL certificates
+
+Put the key store and the trust store in a Secret, name it in `ssl.storesSecret.name` (the chart mounts it at `/certs`),
+and renew them there with the same passwords. Other mounts (`extraVolumes`, `extraVolumeMounts`) work with
+`ssl.keyStoreFilePath` and `ssl.trustStoreFilePath`, but not with `subPath`, which never updates.
+Kubernetes updates the mounted files within a minute or so; then load them on every node, without a restart (Ignite 2.19):
+
+```shell
+kubectl exec -it <release>-ignite-cluster-0 -- /opt/ignite/apache-ignite/bin/control.sh --ssl reload \
+  --user ignite --keystore /certs/keystore.p12 --truststore /certs/truststore.p12
+```
+
+(`--keystore` and `--truststore` with `ssl.clientConnector.enabled`.) If the new certificate has another issuer, renew
+in two rounds: first a trust store with both issuers, loaded with this command, then the key store. Otherwise the nodes
+and `control.sh` refuse the new certificate.
+
+Without the reload, the nodes load the renewed stores on
+their own 7 days before the certificate they use expires. New store passwords need a `helm upgrade`, which restarts the
+pods.
+
 ## Upgrading from an earlier 2.19.x chart
 
 Upgrade with `--reset-then-reuse-values` (not `--reuse-values`, which keeps the old defaults, so new defaults do not
@@ -32,6 +87,13 @@ helm upgrade <release> <chart> --version 2.19.5 --reset-then-reuse-values
 What changed, newest first:
 
 - 2.19.5:
+  - With `authentication.existingSecret` or `authentication.manageSecret=false`, the activation job waits for the
+    Secret with the password: when it was missing, the `ignite` user silently kept its default password.
+  - With `ssl.enabled`, `ssl.protocol` is `TLS` (was `TLSv1.2`), which allows TLS 1.3 too.
+  - `helm upgrade` keeps the pods that the autoscaler added, and the autoscaler gets a PodDisruptionBudget also with
+    one replica.
+  - New: `ssl.storesSecret` (mounts the stores), `dataStorage.walMode`, `dataStorage.walCompactionEnabled` and
+    `sqlSchemas`. The volumes change ownership only when their root does not match (`fsGroupChangePolicy`).
   - `ssl.enabled` works: the nodes received the names of the password variables instead of the passwords, and stopped
     with "Password verification failed". A placeholder bean added to `extraBeans` for this is no longer needed.
   - A NetworkPolicy is created by default (`networkPolicy.create`): Ignite 2 does not authenticate nodes, so the
@@ -104,7 +166,7 @@ Without persistence, only the second step applies (without the deactivation). Va
 supports (memoryConfiguration, tracing) make the chart fail with a message.
 
 Ignite 2.19 runs SQL on the Calcite engine by default. Test the SQL of your applications on it first, or keep H2 as the
-default engine (below) until you have. Seen on 2.19.0-rc2:
+default engine (below) until you have. Seen on 2.19.0:
 
 - **SQL that only H2 knows fails** with a parsing or validation error. Not a complete list:
 
@@ -151,48 +213,6 @@ sqlConfiguration: |-
   </bean>
 ```
 
-## Tables without backups
-
-A table created without `backups` (Ignite's default is 0) has one copy of its data. With persistence, a rolling restart
-(most `helm upgrade` runs) makes its partitions lost: the data is still on disk, but reads and writes fail (e.g.,
-"cache partition has been lost", or "Failed to reserve partition for query execution" on Calcite) until the partitions
-are reset. While a node is down, queries on Calcite, the default engine of Ignite 2.19, return only the rows of the
-other nodes, without an error. Create tables with backups (`WITH "backups=1"`), or, once every pod is ready again, list
-the affected caches with SQL:
-
-```sql
-SELECT DISTINCT G.CACHE_GROUP_NAME FROM SYS.PARTITION_STATES P
-JOIN SYS.CACHE_GROUPS G ON G.CACHE_GROUP_ID = P.CACHE_GROUP_ID WHERE P.STATE = 'LOST'
-```
-
-and reset them (the cache of table `T` is `SQL_PUBLIC_T`):
-
-```shell
-kubectl exec -it <release>-ignite-cluster-0 -- /opt/ignite/apache-ignite/bin/control.sh --user ignite \
-  --cache reset_lost_partitions <cache>,<cache>
-```
-
-Reset them only once every node is back, as the only copy of their data may be on the missing one. A clean stop of the
-whole cluster (deactivated, then scaled to 0) does not lose partitions.
-
-## SSL certificates
-
-Mount the stores from a Secret (not with `subPath`, which never updates), and renew them there with the same passwords.
-Kubernetes updates the mounted files within a minute or so; then load them on every node, without a restart (Ignite 2.19):
-
-```shell
-kubectl exec -it <release>-ignite-cluster-0 -- /opt/ignite/apache-ignite/bin/control.sh --ssl reload \
-  --user ignite --keystore <keyStoreFilePath> --truststore <trustStoreFilePath>
-```
-
-(`--keystore` and `--truststore` with `ssl.clientConnector.enabled`.) If the new certificate has another issuer, renew
-in two rounds: first a trust store with both issuers, loaded with this command, then the key store. Otherwise the nodes
-and `control.sh` refuse the new certificate.
-
-Without the reload, the nodes load the renewed stores on
-their own 7 days before the certificate they use expires. New store passwords need a `helm upgrade`, which restarts the
-pods.
-
 ## Values
 
 | Key | Type | Default | Description |
@@ -205,12 +225,12 @@ pods.
 | annotations | object | `{}` | Annotations to add to all resources |
 | authentication.enabled | bool | `true` | Enable authentication (requires persistence.enabled, as Ignite keeps the users in its persistent metastorage) |
 | authentication.existingSecret | object | `{"key":"","name":"","previousKey":""}` | Use an existing Secret for the ignite user password instead of a chart-managed Secret |
-| authentication.existingSecret.key | string | `""` | Key in the existing Secret that holds the password (defaults to 'ignite-user-password') |
+| authentication.existingSecret.key | string | `""` | Key in the existing Secret that holds the password (defaults to 'ignite-user-password'; required) |
 | authentication.existingSecret.name | string | `""` | Name of the existing Secret containing the ignite user password |
 | authentication.existingSecret.previousKey | string | `""` | Key in the existing Secret that holds the previous password (defaults to 'ignite-user-previous-password'; optional) |
 | authentication.igniteUserPassword | string | `""` | Password for the ignite user, set by the activation job (defaults to ignite when empty) |
 | authentication.igniteUserPreviousPassword | string | `""` | Current password of the ignite user, when rotating it to igniteUserPassword |
-| authentication.manageSecret | bool | `true` | When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified |
+| authentication.manageSecret | bool | `true` | When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified; when false, the activation job waits for a Secret `<fullname>-auth` created outside the chart (igniteUserPassword is not used) |
 | autoscaling.create | bool | `false` | Create a HorizontalPodAutoscaler that only scales up, only without persistence.enabled - see the values.yaml comments |
 | autoscaling.maxReplicas | int | `10` | Maximum number of replicas |
 | autoscaling.minReplicas | int | `1` | Minimum number of replicas (not below replicaCount) |
@@ -230,9 +250,11 @@ pods.
 | container.ports.sql | int | `10800` | Thin clients, JDBC, ODBC and the control utility (client connector) |
 | containerSecurityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"enabled":true,"privileged":false,"readOnlyRootFilesystem":true,"runAsGroup":1001,"runAsNonRoot":true,"runAsUser":1001,"seccompProfile":{"type":"RuntimeDefault"}}` | Container security context configuration |
 | containerSecurityContext.enabled | bool | `true` | Enable container security context |
-| dataStorage | object | `{"extraConfiguration":"","pageEvictionMode":""}` | Data storage configuration |
+| dataStorage | object | `{"extraConfiguration":"","pageEvictionMode":"","walCompactionEnabled":true,"walMode":"LOG_ONLY"}` | Data storage configuration |
 | dataStorage.extraConfiguration | string | `""` | Extra configuration for org.apache.ignite.configuration.DataStorageConfiguration bean |
 | dataStorage.pageEvictionMode | string | `""` | Off-heap eviction policy for in-memory mode (DISABLED, RANDOM_LRU or RANDOM_2_LRU; ignored with persistence) |
+| dataStorage.walCompactionEnabled | bool | `true` | Compact the WAL archive |
+| dataStorage.walMode | string | `"LOG_ONLY"` | WAL mode (FSYNC, LOG_ONLY, BACKGROUND or NONE) |
 | deploymentSpi | string | `""` | Deployment SPI (deprecated since Ignite 2.19) |
 | encryptionSpi | string | `""` | Encryption SPI |
 | env | object | `{"EXTRA_JVM_OPTS":"","EXTRA_OPTION_LIBS":""}` | Environment variables |
@@ -259,7 +281,7 @@ pods.
 | image.tag | string | `""` | Main container image tag (defaults to appVersion when empty; each architecture has its own tag, e.g., 2.19.0-arm64) |
 | ingress.annotations | object | `{}` | Additional annotations for the Ingress |
 | ingress.className | string | `""` | IngressClass that will be used to implement the Ingress |
-| ingress.create | bool | `false` | Create an Ingress for external HTTP access to REST API |
+| ingress.create | bool | `false` | Create an Ingress for the REST API (unencrypted - not for untrusted networks) |
 | ingress.hosts | list | `[{"host":"ignite.local","paths":[{"path":"/","pathType":"Prefix","port":8080}]}]` | List of Ingress hosts with path configuration |
 | ingress.tls | list | `[]` | TLS configuration for Ingress |
 | labels | object | `{}` | Additional labels to add to all resources |
@@ -305,13 +327,14 @@ pods.
 | persistence.walVolume.size | string | `"8Gi"` | Persistent volume size for WAL |
 | persistence.walVolume.storageClass | string | `""` | Persistent volume storage class for WAL (empty string uses cluster default) |
 | podAnnotations | object | `{}` | Additional annotations to add to pods |
-| podDisruptionBudget.create | bool | `true` | Create a PodDisruptionBudget (only with more than one replica) |
+| podDisruptionBudget.create | bool | `true` | Create a PodDisruptionBudget (only with more than one replica, or with autoscaling.create) |
 | podDisruptionBudget.maxUnavailable | int | `1` | Maximum number of pods that can be unavailable during disruptions (used when minAvailable is empty) |
 | podDisruptionBudget.minAvailable | string | `""` | Minimum number of pods that must be available during disruptions (if set, used instead of maxUnavailable) |
 | podLabels | object | `{}` | Additional labels to add to pods |
 | podManagementPolicy | string | `"OrderedReady"` | StatefulSet pod management policy |
-| podSecurityContext | object | `{"enabled":true,"fsGroup":1001,"runAsGroup":1001,"runAsNonRoot":true,"runAsUser":1001}` | Pod security context configuration |
+| podSecurityContext | object | `{"enabled":true,"fsGroup":1001,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1001,"runAsNonRoot":true,"runAsUser":1001}` | Pod security context configuration |
 | podSecurityContext.enabled | bool | `true` | Enable pod security context |
+| podSecurityContext.fsGroupChangePolicy | string | `"OnRootMismatch"` | Change the volumes ownership only when their root does not match (faster mounts for large volumes) |
 | priorityClassName | string | `""` | Pod priority class name |
 | rbac.create | bool | `true` | Create RBAC items (e.g., role, role-binding) |
 | readinessProbe | object | `{"enabled":true,"failureThreshold":3,"httpGet":{"path":"/ignite?cmd=probe","port":8080},"initialDelaySeconds":30,"periodSeconds":10,"successThreshold":1,"timeoutSeconds":10}` | Readiness probe configuration |
@@ -326,11 +349,12 @@ pods.
 | serviceConfiguration | string | `""` | Service configuration |
 | sqlConfiguration | string | `""` | SQL configuration (since Ignite 2.19, SQL runs on the Calcite engine by default, which refuses SQL that only H2 knows, e.g., MERGE INTO ... VALUES, and rounds fractions written to DECIMAL columns declared without a scale; H2 runs only statements with the QUERY_ENGINE('h2') hint. To keep H2 as the default engine, see Upgrading from 2.18.x in README.md) |
 | sqlQueryHistorySize | int | `0` | Number of SQL queries each node keeps in its history (defaults to 0, as the node that ran the activation job's ALTER USER would keep the new password there until restart, readable by every SQL user; empty uses Ignite's default; ignored with sqlConfiguration) |
-| ssl | object | `{"clientConnector":{"clientAuth":false,"enabled":false},"enabled":false,"existingSecret":{"keys":{"ksPass":"","tsPass":""},"name":""},"keyAlgorithm":"SunX509","keyStoreFilePath":"","keyStorePassword":"","keyStoreType":"JKS","manageSecret":true,"protocol":"TLSv1.2","trustStoreFilePath":"","trustStorePassword":"","trustStoreType":"JKS"}` | SSL configuration |
+| sqlSchemas | list | `[]` | SQL schemas created on start (ignored with sqlConfiguration) |
+| ssl | object | `{"clientConnector":{"clientAuth":false,"enabled":false},"enabled":false,"existingSecret":{"keys":{"ksPass":"","tsPass":""},"name":""},"keyAlgorithm":"SunX509","keyStoreFilePath":"","keyStorePassword":"","keyStoreType":"JKS","manageSecret":true,"protocol":"TLS","storesSecret":{"keyStoreKey":"keystore.p12","name":"","trustStoreKey":"truststore.p12"},"trustStoreFilePath":"","trustStorePassword":"","trustStoreType":"JKS"}` | SSL configuration |
 | ssl.clientConnector | object | `{"clientAuth":false,"enabled":false}` | SSL client connector configuration |
 | ssl.clientConnector.clientAuth | bool | `false` | Client authentication for the client connector |
 | ssl.clientConnector.enabled | bool | `false` | Enable SSL for the client connector (thin clients, JDBC, ODBC); requires ssl.enabled |
-| ssl.enabled | bool | `false` | Enable SSL (between nodes). Mount the stores with extraVolumes and extraVolumeMounts; renewed ones are loaded without a restart (see SSL certificates in README.md) |
+| ssl.enabled | bool | `false` | Enable SSL (between nodes). Renewed stores are loaded without a restart (see SSL certificates in README.md) |
 | ssl.existingSecret | object | `{"keys":{"ksPass":"","tsPass":""},"name":""}` | Use an existing Secret for SSL keystore/truststore passphrases instead of a chart-managed Secret |
 | ssl.existingSecret.keys | object | `{"ksPass":"","tsPass":""}` | Optional mapping to override the expected key names in the existing Secret |
 | ssl.existingSecret.keys.ksPass | string | `""` | Key for the keystore password (defaults to 'ignite-ssl-ks-pass') |
@@ -341,7 +365,11 @@ pods.
 | ssl.keyStorePassword | string | `""` | Password used to access the keystore defined above |
 | ssl.keyStoreType | string | `"JKS"` | Key store type |
 | ssl.manageSecret | bool | `true` | When true (default), the chart may create/manage its own Secret from values when no existingSecret is specified |
-| ssl.protocol | string | `"TLSv1.2"` | Protocol |
+| ssl.protocol | string | `"TLS"` | Protocol |
+| ssl.storesSecret | object | `{"keyStoreKey":"keystore.p12","name":"","trustStoreKey":"truststore.p12"}` | A Secret with the key store and trust store (e.g., from cert-manager), mounted at /certs |
+| ssl.storesSecret.keyStoreKey | string | `"keystore.p12"` | Key of the key store in the Secret |
+| ssl.storesSecret.name | string | `""` | Name of the Secret |
+| ssl.storesSecret.trustStoreKey | string | `"truststore.p12"` | Key of the trust store in the Secret |
 | ssl.trustStoreFilePath | string | `""` | Path to the truststore used to validate connecting clients |
 | ssl.trustStorePassword | string | `""` | Password used to access the truststore defined above |
 | ssl.trustStoreType | string | `"JKS"` | Trust store type |

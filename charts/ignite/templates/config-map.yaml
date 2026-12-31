@@ -1,15 +1,4 @@
-{{- if .Values.memoryConfiguration }}
-{{- fail "memoryConfiguration is not supported, as Ignite 2.19 removed MemoryConfiguration (configure the data regions in dataStorage.extraConfiguration)" }}
-{{- end }}
-{{- if (.Values.tracing).enabled }}
-{{- fail "tracing.enabled is not supported, as Ignite 2.19 removed its OpenCensus tracing" }}
-{{- end }}
-{{- if and .Values.authentication.enabled (not .Values.persistence.enabled) }}
-{{- fail "authentication.enabled requires persistence.enabled (Ignite keeps the users in its persistent metastorage)" }}
-{{- end }}
-{{- if and .Values.ssl.clientConnector.enabled (not .Values.ssl.enabled) }}
-{{- fail "ssl.clientConnector.enabled requires ssl.enabled (the client connector uses the stores of the nodes); without it, clients would connect without encryption" }}
-{{- end }}
+{{- include "ignite.validate" . }}
 {{- $sqlQueryHistorySize := ternary "" (toString .Values.sqlQueryHistorySize) (has (toString .Values.sqlQueryHistorySize) (list "" "<nil>")) }}
 apiVersion: v1
 kind: ConfigMap
@@ -19,7 +8,7 @@ metadata:
     {{- include "ignite.labels" . | nindent 4 }}
   {{- with (include "ignite.annotations" .) }}
   annotations:
-      {{- . | nindent 4 }}
+    {{- . | nindent 4 }}
   {{- end }}
 data:
   ignite-config.xml: |
@@ -195,9 +184,9 @@ data:
                     -->
                     <property name="walArchivePath" value="/wal/archive"/>
 
-                    <property name="walCompactionEnabled" value="true"/>
+                    <property name="walCompactionEnabled" value="{{ .Values.dataStorage.walCompactionEnabled }}"/>
                     <property name="walSegmentSize" value="{{ mul 256 1024 1024 }}"/>
-                    <property name="walMode" value="LOG_ONLY"/>
+                    <property name="walMode" value="{{ .Values.dataStorage.walMode }}"/>
                     {{- end }}
 
                     {{- .Values.dataStorage.extraConfiguration | nindent 20 }}
@@ -220,10 +209,21 @@ data:
             <property name="sqlConfiguration">
                 {{- .Values.sqlConfiguration | nindent 16 }}
             </property>
-            {{- else if $sqlQueryHistorySize }}
+            {{- else if or $sqlQueryHistorySize .Values.sqlSchemas }}
             <property name="sqlConfiguration">
                 <bean class="org.apache.ignite.configuration.SqlConfiguration">
+                    {{- if $sqlQueryHistorySize }}
                     <property name="sqlQueryHistorySize" value="{{ $sqlQueryHistorySize }}"/>
+                    {{- end }}
+                    {{- with .Values.sqlSchemas }}
+                    <property name="sqlSchemas">
+                        <list>
+                            {{- range . }}
+                            <value>{{ . }}</value>
+                            {{- end }}
+                        </list>
+                    </property>
+                    {{- end }}
                 </bean>
             </property>
             {{- end }}
@@ -239,10 +239,10 @@ data:
             <property name="sslContextFactory">
                 <bean class="org.apache.ignite.ssl.SslContextFactory">
                     <property name="keyAlgorithm" value="{{ .Values.ssl.keyAlgorithm }}"/>
-                    <property name="keyStoreFilePath" value="{{ .Values.ssl.keyStoreFilePath }}"/>
+                    <property name="keyStoreFilePath" value="{{ ternary (printf "/certs/%s" .Values.ssl.storesSecret.keyStoreKey) .Values.ssl.keyStoreFilePath (not (empty .Values.ssl.storesSecret.name)) }}"/>
                     <property name="keyStorePassword" value="#{systemEnvironment['IGNITE_SSL_KS_PASS']}"/>
                     <property name="keyStoreType" value="{{ .Values.ssl.keyStoreType }}"/>
-                    <property name="trustStoreFilePath" value="{{ .Values.ssl.trustStoreFilePath }}"/>
+                    <property name="trustStoreFilePath" value="{{ ternary (printf "/certs/%s" .Values.ssl.storesSecret.trustStoreKey) .Values.ssl.trustStoreFilePath (not (empty .Values.ssl.storesSecret.name)) }}"/>
                     <property name="trustStorePassword" value="#{systemEnvironment['IGNITE_SSL_TS_PASS']}"/>
                     <property name="trustStoreType" value="{{ .Values.ssl.trustStoreType }}"/>
                     <property name="protocol" value="{{ .Values.ssl.protocol }}"/>

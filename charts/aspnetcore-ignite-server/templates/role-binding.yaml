@@ -1,6 +1,6 @@
 {{- if .Values.rbac.create }}
-apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
 metadata:
   name: {{ include "aspnetcore-ignite-server.fullname" . }}
   labels:
@@ -10,9 +10,9 @@ metadata:
     {{- . | nindent 4 }}
   {{- end }}
 roleRef:
-  apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: {{ include "aspnetcore-ignite-server.fullname" . }}
+  apiGroup: rbac.authorization.k8s.io
 subjects:
   - kind: ServiceAccount
     name: {{ include "aspnetcore-ignite-server.serviceAccountName" . }}

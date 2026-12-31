@@ -16,19 +16,23 @@ spec:
   ipFamilyPolicy: SingleStack
   ports:
     # The discovery and communication ports are exposed on the headless Service only
-    - name: thin-clients
-      port: {{ .Values.service.ports.thinClients }}
-      targetPort: {{ .Values.container.ports.thinClients }}
+    - name: sql
+      port: {{ .Values.service.ports.sql }}
+      protocol: TCP
+      targetPort: {{ .Values.container.ports.sql }}
     - name: management
       port: {{ .Values.service.ports.management }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.management }}
     {{- if .Values.rest.enabled }}
+    - name: jdbc
+      port: {{ .Values.service.ports.jdbc }}
+      protocol: TCP
+      targetPort: {{ .Values.container.ports.jdbc }}
     - name: rest
       port: {{ .Values.service.ports.rest }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.rest }}
-    - name: rest-tcp
-      port: {{ .Values.service.ports.restTcp }}
-      targetPort: {{ .Values.container.ports.restTcp }}
     {{- end }}
   selector:
     {{- include "aspnetcore-ignite-server.selectorLabels" . | nindent 4 }}

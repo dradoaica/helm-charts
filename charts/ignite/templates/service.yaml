@@ -18,16 +18,20 @@ spec:
     # The discovery and communication ports are exposed on the headless Service only
     - name: jdbc
       port: {{ .Values.service.ports.jdbc }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.jdbc }}
     - name: sql
       port: {{ .Values.service.ports.sql }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.sql }}
     - name: rest
       port: {{ .Values.service.ports.rest }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.rest }}
     {{- if .Values.metrics.enabled }}
     - name: metrics
       port: {{ .Values.service.ports.metrics }}
+      protocol: TCP
       targetPort: {{ .Values.container.ports.metrics }}
     {{- end }}
   selector:

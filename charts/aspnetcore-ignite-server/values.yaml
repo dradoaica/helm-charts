@@ -1,4 +1,4 @@
-# Upgrading from 2.18.x: see https://github.com/dradoaica/AspNetCore.Ignite/blob/main/docs/upgrading.md
+# Upgrading from 2.18.x: see the Upgrading section of README.md
 
 global:
   # -- Global container image registry override
@@ -47,11 +47,6 @@ image:
   tag: ""
   # -- Main container image pull policy
   pullPolicy: IfNotPresent
-
-# -- Apache Ignite version of the image (defaults to the chart's when empty; set it when image.tag runs another one),
-# used
-# to refuse rolling upgrades across Ignite minor versions
-igniteVersion: ""
 
 serviceAccount:
   # -- Create a dedicated ServiceAccount
@@ -179,27 +174,27 @@ container:
   # passed to the server; the others must be the ports it listens on, so change them only with an env.CONFIG_FILE that
   # does too
   ports:
-    # -- Thin clients, JDBC, ODBC and the control utility (client connector)
-    thinClients: 10800
+    # -- TCP binary protocol of the REST connector (only with rest.enabled)
+    jdbc: 11211
     spiCommunication: 47100
     spiDiscovery: 47500
+    # -- Thin clients, JDBC, ODBC and the control utility (client connector)
+    sql: 10800
     # -- Health checks and /metrics
     management: 9464
     # -- REST API (only with rest.enabled)
     rest: 8080
-    # -- TCP binary protocol (only with rest.enabled)
-    restTcp: 11211
 
 service:
   # -- Service ports used by the Service spec. targetPort fields reference container.ports.* (spiCommunication and
   # spiDiscovery are on the headless Service only)
   ports:
-    thinClients: 10800
+    jdbc: 11211
     spiCommunication: 47100
     spiDiscovery: 47500
+    sql: 10800
     management: 9464
     rest: 8080
-    restTcp: 11211
 
 persistence:
   # -- Enable persistent settings - both storage and WAL (when disabled, authentication.enabled still keeps Ignite
@@ -338,8 +333,7 @@ autoscaling:
         periodSeconds: 600
 
 ingress:
-  # -- Create an Ingress for the REST API (requires rest.enabled; unencrypted - not for untrusted networks, least
-  # of all with an image on Ignite 2.18, whose Jetty 11 has no public fix for an HTTP request smuggling flaw)
+  # -- Create an Ingress for the REST API (requires rest.enabled; unencrypted - not for untrusted networks)
   create: false
   # -- IngressClass that will be used to implement the Ingress
   className: ""
@@ -358,6 +352,10 @@ ingress:
 # App specific
 # -- Number of pods
 replicaCount: 1
+
+# -- Apache Ignite version of the image (defaults to the chart's when empty; set it when image.tag runs another one),
+# used to refuse rolling upgrades across Ignite minor versions
+igniteVersion: ""
 
 memory:
   # -- On-heap memory limit in MB (the JVM heap; DEFAULT_ON_HEAP_MEMORY). If not set, defaults to 1024
@@ -429,10 +427,15 @@ threadPools:
 
 # -- User attributes
 userAttributes: |-
+
 # -- Binary configuration
 binaryConfiguration: |-
+
 # -- Cache configuration
 cacheConfiguration: |-
+
+# -- Cache key configuration
+cacheKeyConfiguration: |-
 
 # -- Data storage configuration
 dataStorage:
@@ -445,16 +448,23 @@ dataStorage:
 
 # -- Executor configuration
 executorConfiguration: |-
+
+# -- Service configuration
+serviceConfiguration: |-
+
 # -- SQL configuration (a SqlConfiguration bean, e.g., to keep H2 as the default engine: since Ignite 2.19, SQL runs on
 # Calcite, which refuses SQL that only H2 knows, e.g., MERGE INTO ... VALUES, and rounds fractions written to DECIMAL
 # columns declared without a scale; see docs/upgrading.md of AspNetCore.Ignite. sqlSchemas and sqlQueryHistorySize
 # apply on top of it)
 sqlConfiguration: |-
+
 # -- SQL schemas created on start
 sqlSchemas: [ ]
+
 # -- Number of SQL queries each node keeps in its history (defaults to 0, as a node that applies a new ignite password
 # would keep it there until restart, readable by every SQL user; empty uses Ignite's default)
 sqlQueryHistorySize: 0
+
 # -- Transaction configuration
 transactionConfiguration: |-
 
@@ -519,10 +529,13 @@ ssl:
 
 # -- Collision SPI
 collisionSpi: |-
-# -- Deployment SPI
+
+# -- Deployment SPI (deprecated since Ignite 2.19)
 deploymentSpi: |-
+
 # -- Failover SPI
 failoverSpi: |-
+
 # -- Load balancing SPI
 loadBalancingSpi: |-
 

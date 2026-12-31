@@ -10,12 +10,6 @@ metadata:
     {{- . | nindent 4 }}
   {{- end }}
 spec:
-  {{- /* minAvailable, when set, takes precedence over maxUnavailable (which has a default) */}}
-  {{- if not (has (toString .Values.podDisruptionBudget.minAvailable) (list "" "<nil>")) }}
-  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
-  {{- else if not (has (toString .Values.podDisruptionBudget.maxUnavailable) (list "" "<nil>")) }}
-  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
-  {{- end }}
   selector:
     matchLabels:
       {{- include "aspnetcore-ignite-server.selectorLabels" . | nindent 6 }}
@@ -24,5 +18,10 @@ spec:
       - key: app.kubernetes.io/component
         operator: NotIn
         values: [ test ]
+  {{- /* minAvailable, when set, takes precedence over maxUnavailable (which has a default) */}}
+  {{- if not (has (toString .Values.podDisruptionBudget.minAvailable) (list "" "<nil>")) }}
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  {{- else if not (has (toString .Values.podDisruptionBudget.maxUnavailable) (list "" "<nil>")) }}
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
 {{- end }}
-
