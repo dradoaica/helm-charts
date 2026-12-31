@@ -226,8 +226,7 @@ persistence:
   # -- Volume where WAL is persisted (/wal)
   walVolume:
     # -- Enable a dedicated WAL volume (disable it to keep the WAL in the storage volume, as with chart 2.18.x, whose
-    # data
-    # volumes cannot recover without their WAL)
+    # data volumes cannot recover without their WAL)
     enabled: true
     # -- Name of the volume claim template
     claimName: wal
@@ -270,16 +269,18 @@ networkPolicy:
   allowTests: true
   # -- Allow ingress/egress traffic between the pods of this release (required for cluster communication)
   allowIntraCluster: true
-  # -- NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client and management ports (and the
-  # REST ports with rest.enabled) are open to all, while the discovery and communication ports admit the release's pods
-  # only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces; thick
-  # clients (client nodes) outside the release need a rule for the discovery and communication ports too
+  # -- NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client (sql) and management ports
+  # (and the REST and TCP binary (jdbc) ports with rest.enabled) are open to all, while the discovery and communication
+  # ports admit the release's pods only. Rules set here replace that opening, e.g., to admit only the clients' and the
+  # monitoring namespaces; add a rule for the discovery and communication ports for thick clients (client nodes) outside
+  # the release
   ingress: [ ]
   # -- Also restrict egress to the rules below (off by default, so that e.g. the OTLP collector of
   # env.OTEL_EXPORTER_OTLP_ENDPOINT or the data sources of extraBeans stay reachable)
   restrictEgress: false
   # -- NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and
-  # Kubernetes API server rules in it, e.g., when adding a rule for the OTLP collector of env.OTEL_EXPORTER_OTLP_ENDPOINT)
+  # Kubernetes API server rules in it, e.g., when adding a rule for the OTLP collector of
+  # env.OTEL_EXPORTER_OTLP_ENDPOINT)
   egress:
     # Allow DNS resolution
     - to:

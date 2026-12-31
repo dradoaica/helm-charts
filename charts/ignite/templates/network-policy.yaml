@@ -51,10 +51,14 @@ spec:
     # Clients, probes and monitoring, from anywhere; the discovery and communication ports admit only the rules above
     - ports:
         - port: {{ .Values.container.ports.sql }}
+          protocol: TCP
         - port: {{ .Values.container.ports.rest }}
+          protocol: TCP
         - port: {{ .Values.container.ports.jdbc }}
+          protocol: TCP
         {{- if .Values.metrics.enabled }}
         - port: {{ .Values.container.ports.metrics }}
+          protocol: TCP
         {{- end }}
     {{- end }}
   podSelector:

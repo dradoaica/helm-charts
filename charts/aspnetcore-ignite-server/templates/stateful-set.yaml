@@ -110,6 +110,7 @@ spec:
               value: "{{ include "aspnetcore-ignite-server.fullname" . }}-svc-headless"
             - name: USE_TCP_DISCOVERY_STATIC_IP_FINDER
               value: 'false'
+            #region Passwords
             # Required in a Secret that the chart does not manage: without it, the ignite user would silently keep its default password
             - name: IGNITE_USER_PASSWORD
               {{- include "aspnetcore-ignite-server.secretKeyRef" (dict "existing" .Values.authentication.existingSecret.name "key" .Values.authentication.existingSecret.key "default" "ignite-user-password" "suffix" "auth" "required" (and .Values.authentication.enabled (or .Values.authentication.existingSecret.name (eq false .Values.authentication.manageSecret))) "context" $) | nindent 14 }}
@@ -121,6 +122,7 @@ spec:
               {{- include "aspnetcore-ignite-server.secretKeyRef" (dict "existing" .Values.ssl.existingSecret.name "key" .Values.ssl.existingSecret.keys.tsPass "default" "ignite-ssl-ts-pass" "suffix" "ssl" "context" $) | nindent 14 }}
             - name: SSL_CLIENT_CERTIFICATE_PASSWORD
               {{- include "aspnetcore-ignite-server.secretKeyRef" (dict "existing" .Values.ssl.existingSecret.name "key" .Values.ssl.existingSecret.keys.clientCertPass "default" "ignite-ssl-client-cert-pass" "suffix" "ssl" "context" $) | nindent 14 }}
+            #endregion
             {{- $derivedEnv := include "aspnetcore-ignite-server.derivedEnv" . | fromYaml }}
             {{- range $name, $value := $derivedEnv }}
             - name: {{ $name | quote }}
@@ -209,8 +211,8 @@ spec:
               name: certs
               readOnly: true
             {{- end }}
-            {{- with .Values.extraVolumeMounts }}
-            {{- toYaml . | nindent 12 }}
+            {{- if .Values.extraVolumeMounts }}
+            {{- toYaml .Values.extraVolumeMounts | nindent 12 }}
             {{- end }}
       volumes:
         - name: tmp
