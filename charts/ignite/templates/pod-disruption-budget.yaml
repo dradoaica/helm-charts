@@ -13,11 +13,6 @@ spec:
   selector:
     matchLabels:
       {{- include "ignite.selectorLabels" . | nindent 6 }}
-    # Nodes only (the activation job and test pods have no scalable controller, which maxUnavailable requires)
-    matchExpressions:
-      - key: app.kubernetes.io/component
-        operator: NotIn
-        values: [ cluster-activate, test ]
   {{- /* minAvailable, when set, takes precedence over maxUnavailable (which has a default) */}}
   {{- if not (has (toString .Values.podDisruptionBudget.minAvailable) (list "" "<nil>")) }}
   minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}

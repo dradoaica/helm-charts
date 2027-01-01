@@ -91,7 +91,8 @@ What changed, newest first:
     Secret with the password: when it was missing, the `ignite` user silently kept its default password.
   - With `ssl.enabled`, `ssl.protocol` is `TLS` (was `TLSv1.2`), which allows TLS 1.3 too.
   - `helm upgrade` keeps the pods that the autoscaler added, and the autoscaler gets a PodDisruptionBudget also with
-    one replica.
+    one replica. An upgrade that would remove more than one pod at once is refused.
+  - Variables in `env` that the chart sets itself (e.g., `JVM_OPTS`) are refused: the later one silently won.
   - New: `ssl.storesSecret` (mounts the stores), `dataStorage.walMode`, `dataStorage.walCompactionEnabled` and
     `sqlSchemas`. The volumes change ownership only when their root does not match (`fsGroupChangePolicy`).
   - `ssl.enabled` works: the nodes received the names of the password variables instead of the passwords, and stopped
@@ -152,6 +153,7 @@ directory (binary metadata, marshaller mappings, snapshots) out of the storage v
    ```shell
    kubectl exec -it <release>-ignite-cluster-0 -- /opt/ignite/apache-ignite/bin/control.sh --set-state INACTIVE
    kubectl scale statefulset <release>-ignite-cluster --replicas=0
+   kubectl wait --for=delete pod -l app.kubernetes.io/instance=<release>,app.kubernetes.io/name=ignite --timeout=10m
    helm upgrade <release> <chart> --version 2.19.5 --reset-then-reuse-values --set image.tag=2.19.0
    ```
 
@@ -304,7 +306,7 @@ sqlConfiguration: |-
 | networkPolicy.allowIntraCluster | bool | `true` | Allow ingress/egress traffic between the pods of this release (required for cluster communication) |
 | networkPolicy.allowTests | bool | `true` | Allow ingress from the chart's test pods (helm test) |
 | networkPolicy.create | bool | `true` | Create a NetworkPolicy (on by default: Ignite 2 does not authenticate nodes, so without it or ssl.enabled any pod that reaches the discovery and communication ports can join the cluster) |
-| networkPolicy.egress | list | `[{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]},{"ports":[{"port":443,"protocol":"TCP"},{"port":6443,"protocol":"TCP"},{"port":16443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]}]` | NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server rules in it) |
+| networkPolicy.egress | list | `[{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]},{"ports":[{"port":443,"protocol":"TCP"},{"port":6443,"protocol":"TCP"},{"port":16443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]}]` | NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and Kubernetes API server rules in it). The defaults limit the ports, not the addresses, as those differ per cluster: so that data cannot leave through them (e.g., by HTTPS), set the CIDRs of your DNS and API servers |
 | networkPolicy.ingress | list | `[]` | NetworkPolicy ingress rules for clients and monitoring; when empty, the thin client (sql), REST and TCP binary (jdbc) ports (and metrics with metrics.enabled) are open to all, while the discovery and communication ports admit the release's pods only. Rules set here replace that opening, e.g., to admit only the clients' and the monitoring namespaces; keep the REST port open to the kubelet, which probes it, and add a rule for the discovery and communication ports for thick clients (client nodes) outside the release |
 | networkPolicy.name | string | `""` | Name for the NetworkPolicy (defaults to fullname when empty) |
 | networkPolicy.restrictEgress | bool | `false` | Also restrict egress to the rules below (off by default, so that e.g. the data sources of extraBeans stay reachable) |

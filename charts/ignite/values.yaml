@@ -275,7 +275,8 @@ networkPolicy:
   # reachable)
   restrictEgress: false
   # -- NetworkPolicy egress rules, with restrictEgress (a list set here replaces these defaults, so repeat the DNS and
-  # Kubernetes API server rules in it)
+  # Kubernetes API server rules in it). The defaults limit the ports, not the addresses, as those differ per cluster: so
+  # that data cannot leave through them (e.g., by HTTPS), set the CIDRs of your DNS and API servers
   egress:
     # Allow DNS resolution
     - to:
@@ -312,6 +313,8 @@ podDisruptionBudget:
 #  - `helm upgrade` keeps the pods it added. Tools that only render the chart (e.g., Argo CD) cannot look them up and
 #    reset the replicas to `replicaCount`: ignore the replicas there, or raise `replicaCount` first.
 # Scale down manually via `replicaCount`, with the autoscaler off, one node at a time, and only with backups configured.
+# After a stop (the StatefulSet scaled to 0), the pods it added are not known any more: set `replicaCount` (and
+# `minReplicas`) to the number of nodes before the stop.
 autoscaling:
   # -- Create a HorizontalPodAutoscaler that only scales up, only without persistence.enabled - see the values.yaml
   # comments

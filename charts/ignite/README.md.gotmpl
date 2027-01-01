@@ -84,7 +84,8 @@ What changed, newest first:
     Secret with the password: when it was missing, the `ignite` user silently kept its default password.
   - With `ssl.enabled`, `ssl.protocol` is `TLS` (was `TLSv1.2`), which allows TLS 1.3 too.
   - `helm upgrade` keeps the pods that the autoscaler added, and the autoscaler gets a PodDisruptionBudget also with
-    one replica.
+    one replica. An upgrade that would remove more than one pod at once is refused.
+  - Variables in `env` that the chart sets itself (e.g., `JVM_OPTS`) are refused: the later one silently won.
   - New: `ssl.storesSecret` (mounts the stores), `dataStorage.walMode`, `dataStorage.walCompactionEnabled` and
     `sqlSchemas`. The volumes change ownership only when their root does not match (`fsGroupChangePolicy`).
   - `ssl.enabled` works: the nodes received the names of the password variables instead of the passwords, and stopped
@@ -145,6 +146,7 @@ directory (binary metadata, marshaller mappings, snapshots) out of the storage v
    ```shell
    kubectl exec -it <release>-ignite-cluster-0 -- /opt/ignite/apache-ignite/bin/control.sh --set-state INACTIVE
    kubectl scale statefulset <release>-ignite-cluster --replicas=0
+   kubectl wait --for=delete pod -l app.kubernetes.io/instance=<release>,app.kubernetes.io/name=ignite --timeout=10m
    helm upgrade <release> <chart> --version {{ template "chart.version" . }} --reset-then-reuse-values --set image.tag=2.19.0
    ```
 

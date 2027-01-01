@@ -14,7 +14,7 @@
 {{- end }}
 {{- end }}
 {{- if and $running (ne $running $target) }}
-{{- fail (printf "The cluster runs Ignite %s, whose nodes cannot form a cluster with Ignite %s nodes. Stop it first (deactivate it with control.sh --set-state INACTIVE when persistent, then scale the StatefulSet %s to 0) and upgrade again" $running $target $statefulSet.metadata.name) }}
+{{- fail (printf "The cluster runs Ignite %s, whose nodes cannot form a cluster with Ignite %s nodes. Stop it first (deactivate it with control.sh --set-state INACTIVE when persistent, then scale the StatefulSet %s to 0) and upgrade again, with a replicaCount of at least %d, the number of its nodes now" $running $target $statefulSet.metadata.name (int $statefulSet.spec.replicas)) }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -22,6 +22,14 @@
 {{- $replicas := int .Values.replicaCount }}
 {{- if and .Values.autoscaling.create $statefulSet }}
 {{- $replicas = max $replicas (int $statefulSet.spec.replicas) }}
+{{- end }}
+{{- /* Nor several pods at once, e.g., those of an autoscaler that is turned off: together, they may hold every copy of some
+  data. All of them (0) is a stop, after which the data is still on the volumes */}}
+{{- if and $statefulSet (gt $replicas 0) }}
+{{- $nodes := int $statefulSet.spec.replicas }}
+{{- if lt (add $replicas 1) $nodes }}
+{{- fail (printf "The upgrade would remove %d of %d nodes at once, which can lose data: set replicaCount to %d, and lower it by one at a time, waiting for the rebalance in between" (sub $nodes $replicas) $nodes $nodes) }}
+{{- end }}
 {{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -61,9 +69,7 @@ spec:
       annotations:
         kubectl.kubernetes.io/default-container: ignite-node
         checksum/config: {{ include (print $.Template.BasePath "/config-map.yaml") . | sha256sum }}
-        # Rollout on secret reference changes
-        creds/ignite-auth-secret: {{ (default (printf "%s-auth" (include "aspnetcore-ignite-server.fullname" .)) .Values.authentication.existingSecret.name) | quote }}
-        creds/ignite-ssl-secret: {{ (default (printf "%s-ssl" (include "aspnetcore-ignite-server.fullname" .)) .Values.ssl.existingSecret.name) | quote }}
+        # Rollout on password changes
         checksum/secrets: {{ print (include (print $.Template.BasePath "/secret-auth.yaml") .) (include (print $.Template.BasePath "/secret-ssl.yaml") .) | sha256sum }}
         {{- if .Values.metrics.enabled }}
         prometheus.io/scrape: "true"
@@ -128,7 +134,11 @@ spec:
             - name: {{ $name | quote }}
               value: {{ $value | quote }}
             {{- end }}
+            {{- $fixedEnv := list "DEFAULT_CONSISTENT_ID" "K8S_NAMESPACE" "K8S_SERVICE_NAME" "USE_TCP_DISCOVERY_STATIC_IP_FINDER" "IGNITE_USER_PASSWORD" "IGNITE_USER_PREVIOUS_PASSWORD" "SSL_KEY_STORE_PASSWORD" "SSL_TRUST_STORE_PASSWORD" "SSL_CLIENT_CERTIFICATE_PASSWORD" }}
             {{- range $name, $value := .Values.env }}
+            {{- if has $name $fixedEnv }}
+            {{- fail (printf "env.%s is set by the chart (the passwords from authentication and ssl), so remove it from env" $name) }}
+            {{- end }}
             {{- if hasKey $derivedEnv $name }}
             {{- if and (ne (toString $value) "") (ne (toString $value) (toString (get $derivedEnv $name))) }}
             {{- fail (printf "env.%s is set by the chart from its values, so remove it from env" $name) }}

@@ -115,6 +115,14 @@ Validate the values
 {{- if le (int .Values.terminationGracePeriodSeconds) $shutdownTimeout -}}
 {{- fail (printf "terminationGracePeriodSeconds (%d) must be above env.SHUTDOWN_TIMEOUT_IN_SECONDS (%d), the time the server may take to stop" (int .Values.terminationGracePeriodSeconds) $shutdownTimeout) -}}
 {{- end -}}
+{{- $gracefulStopTimeout := int (default 20 .Values.env.GRACEFUL_STOP_TIMEOUT_IN_SECONDS) -}}
+{{- if ge $gracefulStopTimeout $shutdownTimeout -}}
+{{- fail (printf "env.GRACEFUL_STOP_TIMEOUT_IN_SECONDS (%d) must be below env.SHUTDOWN_TIMEOUT_IN_SECONDS (%d)" $gracefulStopTimeout $shutdownTimeout) -}}
+{{- end -}}
+{{- /* Without the management port, the probes would fail and the pods restart again and again */ -}}
+{{- if and (eq (toString .Values.env.MANAGEMENT_ENABLED | lower) "false") (or .Values.startupProbe.enabled .Values.livenessProbe.enabled .Values.readinessProbe.enabled) -}}
+{{- fail "env.MANAGEMENT_ENABLED=false turns off the endpoints of the probes: remove it from env, or disable startupProbe, livenessProbe and readinessProbe" -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

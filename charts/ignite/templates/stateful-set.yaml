@@ -14,7 +14,7 @@
 {{- end }}
 {{- end }}
 {{- if and $running (ne $running $target) }}
-{{- fail (printf "The cluster runs Ignite %s, whose nodes cannot form a cluster with Ignite %s nodes. Stop it first (deactivate it with control.sh --set-state INACTIVE when persistent, then scale the StatefulSet %s to 0) and upgrade again" $running $target $statefulSet.metadata.name) }}
+{{- fail (printf "The cluster runs Ignite %s, whose nodes cannot form a cluster with Ignite %s nodes. Stop it first (deactivate it with control.sh --set-state INACTIVE when persistent, then scale the StatefulSet %s to 0) and upgrade again, with a replicaCount of at least %d, the number of its nodes now" $running $target $statefulSet.metadata.name (int $statefulSet.spec.replicas)) }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -22,6 +22,14 @@
 {{- $replicas := int .Values.replicaCount }}
 {{- if and .Values.autoscaling.create $statefulSet }}
 {{- $replicas = max $replicas (int $statefulSet.spec.replicas) }}
+{{- end }}
+{{- /* Nor several pods at once, e.g., those of an autoscaler that is turned off: together, they may hold every copy of some
+  data. All of them (0) is a stop, after which the data is still on the volumes */}}
+{{- if and $statefulSet (gt $replicas 0) }}
+{{- $nodes := int $statefulSet.spec.replicas }}
+{{- if lt (add $replicas 1) $nodes }}
+{{- fail (printf "The upgrade would remove %d of %d nodes at once, which can lose data: set replicaCount to %d, and lower it by one at a time, waiting for the rebalance in between" (sub $nodes $replicas) $nodes $nodes) }}
+{{- end }}
 {{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -64,9 +72,6 @@ spec:
       annotations:
         kubectl.kubernetes.io/default-container: ignite-node
         checksum/config: {{ include (print $.Template.BasePath "/config-map.yaml") . | sha256sum }}
-        # Rollout on secret reference changes
-        creds/ignite-auth-secret: {{ (default (printf "%s-auth" (include "ignite.fullname" .)) .Values.authentication.existingSecret.name) | quote }}
-        creds/ignite-ssl-secret: {{ (default (printf "%s-ssl" (include "ignite.fullname" .)) .Values.ssl.existingSecret.name) | quote }}
         # Rollout on SSL password changes (the activation job reads the ignite password itself)
         checksum/ssl: {{ include (print $.Template.BasePath "/secret-ssl.yaml") . | sha256sum }}
         {{- if .Values.metrics.enabled }}
@@ -149,7 +154,11 @@ spec:
             - name: IGNITE_SSL_TS_PASS
               {{- include "ignite.secretKeyRef" (dict "existing" .Values.ssl.existingSecret.name "key" .Values.ssl.existingSecret.keys.tsPass "default" "ignite-ssl-ts-pass" "suffix" "ssl" "context" $) | nindent 14 }}
             #endregion
+            {{- $fixedEnv := list "CONFIG_URI" "IGNITE_OVERRIDE_CONSISTENT_ID" "IGNITE_SSL_KS_PASS" "IGNITE_SSL_TS_PASS" "JVM_OPTS" "OPTION_LIBS" }}
             {{- range $name, $value := .Values.env }}
+            {{- if has $name $fixedEnv }}
+            {{- fail (printf "env.%s is set by the chart (see memory, ssl, env.EXTRA_JVM_OPTS, env.EXTRA_OPTION_LIBS), so remove it from env" $name) }}
+            {{- end }}
             {{- if and (ne $name "EXTRA_JVM_OPTS") (ne $name "EXTRA_OPTION_LIBS") }}
             - name: {{ $name | quote }}
               value: {{ $value | quote }}
